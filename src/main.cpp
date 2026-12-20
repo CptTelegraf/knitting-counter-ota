@@ -687,7 +687,9 @@ void loop() {
       menu.open();
     }
     NetIcon icon = NetIcon::None;
-    if (net.connected()) {
+    if (net.state() == Net::State::Connecting) {
+      icon = NetIcon::Connecting;
+    } else if (net.connected()) {
       icon = app.settings.webEnabled ? NetIcon::Web : NetIcon::HomeWifi;
     } else if (net.state() == Net::State::Ap) {
       icon = NetIcon::Ap;

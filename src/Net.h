@@ -31,6 +31,7 @@ public:
 private:
   bool wifiOn_ = false;
   bool webOn_ = false;
+  bool otaBusy_ = false;
   State mode_ = State::Off;
   uint32_t connectStart_ = 0;
   uint32_t apStart_ = 0;

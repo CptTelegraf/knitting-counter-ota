@@ -101,7 +101,7 @@ constexpr uint32_t OTA_CHECK_INTERVAL_MS = 10000UL; // every 10 seconds (TEST)
 enum class Language : uint8_t { RU = 0, EN = 1 };
 enum class MainDisplayMode : uint8_t { Count = 0, Remaining = 1 };
 enum class ExtraIndicator : uint8_t { None = 0, Progress = 1, Percent = 2 };
-enum class NetIcon : uint8_t { None = 0, HomeWifi = 1, Ap = 2, Web = 3 };
+enum class NetIcon : uint8_t { None = 0, HomeWifi = 1, Ap = 2, Web = 3, Connecting = 4 };
 enum class ButtonEvent : uint8_t { None = 0, Up, Down, UpRepeat, DownRepeat, Back, BackLong, Ok, OkLong };
 
 enum class Screen : uint8_t {

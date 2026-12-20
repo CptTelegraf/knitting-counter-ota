@@ -32,6 +32,7 @@ public:
   void wifiScreen(Language lang, const char* title, const char* status,
                   const char* ssidLine, const char* passLine,
                   const char* hint1, const char* hint2);
+  void otaScreen(const char* status, int percent);
   void aboutScreen(Language lang, const char* title);
   void sleep();
   void wake();
@@ -50,4 +51,5 @@ private:
   void drawWifiIcon(int cx, int cy);
   void drawApIcon(int cx, int cy);
   void drawWebIcon(int cx, int cy);
+  void drawWifiConnecting(int cx, int cy);
 };

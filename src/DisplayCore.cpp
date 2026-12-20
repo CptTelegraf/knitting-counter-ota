@@ -109,9 +109,10 @@ void DisplayCore::mainScreen(const AppState& s, uint32_t timerRemainingSec,
   if (s.settings.timerEnabled) drawTimer(timerRemainingSec);
   if (s.settings.targetEnabled) drawTargetCorner(s.settings.language, s.settings.target);
   switch (icon) {
-    case NetIcon::HomeWifi: drawWifiIcon(64, 7); break;
-    case NetIcon::Ap:       drawApIcon(64, 7);   break;
-    case NetIcon::Web:      drawWebIcon(64, 7);  break;
+    case NetIcon::HomeWifi:   drawWifiIcon(64, 7); break;
+    case NetIcon::Connecting: drawWifiConnecting(64, 7); break;
+    case NetIcon::Ap:         drawApIcon(64, 7);   break;
+    case NetIcon::Web:        drawWebIcon(64, 7);  break;
     default: break;
   }
 
@@ -329,6 +330,31 @@ void DisplayCore::drawWebIcon(int cx, int cy) {
   oled.drawCircle(cx, cy, 6, U8G2_DRAW_ALL);
   oled.drawHLine(cx - 6, cy, 13);
   oled.drawVLine(cx, cy - 6, 13);
+}
+
+void DisplayCore::drawWifiConnecting(int cx, int cy) {
+  uint32_t s = (millis() / 250) % 4; // 0..3 — фаза анимации подключения
+  oled.drawDisc(cx, cy + 3, 2);
+  if (s >= 1) oled.drawCircle(cx, cy, 2, U8G2_DRAW_UPPER_RIGHT | U8G2_DRAW_UPPER_LEFT);
+  if (s >= 2) oled.drawCircle(cx, cy, 5, U8G2_DRAW_UPPER_RIGHT | U8G2_DRAW_UPPER_LEFT);
+}
+
+void DisplayCore::otaScreen(const char* status, int percent) {
+  oled.clearBuffer();
+  oled.setFont(u8g2_font_5x8_t_cyrillic);
+  const char* t = status ? status : "";
+  int w = oled.getUTF8Width(t);
+  oled.drawUTF8(max(0, (128 - w) / 2), 26, t);
+  if (percent >= 0) {
+    int p = constrain(percent, 0, 100);
+    oled.drawFrame(14, 38, 100, 14);
+    oled.drawBox(16, 40, (96 * p) / 100, 10);
+    char b[8];
+    snprintf(b, sizeof(b), "%d%%", p);
+    int bw = oled.getStrWidth(b);
+    oled.drawStr((128 - bw) / 2, 60, b);
+  }
+  oled.sendBuffer();
 }
 
 void DisplayCore::wifiScreen(Language lang, const char* title, const char* status,

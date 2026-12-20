@@ -155,6 +155,8 @@ enum class Txt : uint16_t {
   WEB_UP_TO_DATE,
   WEB_UPDATE_AVAILABLE,
   WEB_UPDATE_ERROR,
+  OTA_CHECKING,
+  OTA_UPDATING,
 
   COUNT
 };
@@ -312,6 +314,9 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::WEB_UP_TO_DATE: return ru ? "Обновлений нет" : "Up to date";
     case Txt::WEB_UPDATE_AVAILABLE: return ru ? "Доступна новая версия" : "Update available";
     case Txt::WEB_UPDATE_ERROR: return ru ? "Ошибка проверки обновления" : "Update check failed";
+
+    case Txt::OTA_CHECKING: return ru ? "Поиск обновления..." : "Checking for update...";
+    case Txt::OTA_UPDATING: return ru ? "Обновление..." : "Updating...";
 
     default: return "";
   }
