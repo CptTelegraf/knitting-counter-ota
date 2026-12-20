@@ -81,7 +81,7 @@ constexpr uint16_t OTA_PORT = 3232;
 // Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (1.9.0 = 10900, 1.9.1 = 10901, 2.0.0 = 20000).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 10901; // 1.9.1
+constexpr uint32_t FIRMWARE_VERSION = 10902; // 1.9.2
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
 constexpr uint32_t OTA_CHECK_INTERVAL_MS = 10000UL; // every 10 seconds (TEST)

@@ -1,6 +1,6 @@
-# Knitting Counter v1.9.1
+# Knitting Counter v1.9.0
 
-This build is based directly on the last known working v6.3 project and adds only the requested changes.
+This build is based directly on the last known working project and adds only the requested changes.
 
 ## Pinout
 GPIO0 battery ADC (divider 2x100k)
@@ -13,7 +13,7 @@ GPIO6 buzzer
 GPIO8 OLED SDA
 GPIO9 OLED SCL
 
-## Changes in v1.9.1
+## Changes in v1.9.0
 - Main counter and slot value editors show 4 digits immediately.
 - Target editor shows 5 digits.
 - Numeric editor: short OK/BACK only move cursor; long OK saves; long BACK cancels; timeout cancels.

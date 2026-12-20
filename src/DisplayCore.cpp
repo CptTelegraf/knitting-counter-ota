@@ -565,19 +565,17 @@ void DisplayCore::aboutScreen(Language lang, const char* title) {
   oled.clearBuffer();
   drawTitle(title, 126);
 
-  oled.setFont(u8g2_font_unifont_t_cyrillic);
-  centerText(txt(lang, Txt::ABOUT_LINE1), 28);
-  centerText(txt(lang, Txt::ABOUT_LINE2), 46);
-
-  oled.setFont(u8g2_font_5x8_tf);
-  char info[40];
-  snprintf(info, sizeof(info), "%s  %s",
-           txt(lang, Txt::ABOUT_LINE3), txt(lang, Txt::ABOUT_LINE4));
-  int w = oled.getStrWidth(info);
-  oled.drawStr(max(0, (128 - w) / 2), 56, info);
-  const char* nvs = txt(lang, Txt::ABOUT_LINE5);
-  int w2 = oled.getStrWidth(nvs);
-  oled.drawStr(max(0, (128 - w2) / 2), 63, nvs);
+  oled.setFont(u8g2_font_5x8_t_cyrillic);
+  const char* lines[3] = {
+    txt(lang, Txt::ABOUT_LINE1),
+    txt(lang, Txt::ABOUT_LINE2),
+    txt(lang, Txt::ABOUT_LINE3)
+  };
+  const int ys[3] = { 26, 40, 54 };
+  for (int i = 0; i < 3; ++i) {
+    int w = oled.getUTF8Width(lines[i]);
+    oled.drawUTF8(max(0, (128 - w) / 2), ys[i], lines[i]);
+  }
   oled.sendBuffer();
 }
 
