@@ -561,18 +561,24 @@ void DisplayCore::message(Language lang, const char* title, const char* line1, c
   oled.sendBuffer();
 }
 
-void DisplayCore::aboutScreen(Language lang, const char* title) {
+void DisplayCore::aboutScreen(Language lang, const char* title, const char* syncTime) {
   oled.clearBuffer();
   drawTitle(title, 126);
 
   oled.setFont(u8g2_font_5x8_t_cyrillic);
-  const char* lines[3] = {
-    txt(lang, Txt::ABOUT_LINE1),
-    txt(lang, Txt::ABOUT_LINE2),
-    txt(lang, Txt::ABOUT_LINE3)
-  };
-  const int ys[3] = { 26, 40, 54 };
-  for (int i = 0; i < 3; ++i) {
+  const char* lines[4];
+  int n = 3;
+  lines[0] = txt(lang, Txt::ABOUT_LINE1);
+  lines[1] = txt(lang, Txt::ABOUT_LINE2);
+  lines[2] = txt(lang, Txt::ABOUT_LINE3);
+  char timeLine[32];
+  if (syncTime && syncTime[0]) {
+    snprintf(timeLine, sizeof(timeLine), txt(lang, Txt::ABOUT_TIME_FMT), syncTime);
+    lines[3] = timeLine;
+    n = 4;
+  }
+  const int ys[4] = { 26, 40, 54, 62 };
+  for (int i = 0; i < n; ++i) {
     int w = oled.getUTF8Width(lines[i]);
     oled.drawUTF8(max(0, (128 - w) / 2), ys[i], lines[i]);
   }

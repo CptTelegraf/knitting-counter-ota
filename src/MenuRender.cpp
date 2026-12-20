@@ -14,7 +14,8 @@ static const Txt DISPLAY_ITEMS[] = {
 };
 
 static const Txt SYSTEM_ITEMS[] = {
-  Txt::SET_LANGUAGE, Txt::SET_CONFIRM, Txt::SET_CYCLIC, Txt::SET_WEB, Txt::SET_WIFI, Txt::SET_ABOUT
+  Txt::SET_LANGUAGE, Txt::SET_CONFIRM, Txt::SET_CYCLIC, Txt::SET_WEB,
+  Txt::SET_WIFI, Txt::SET_UPDATES, Txt::SET_ABOUT
 };
 
 static bool savedIconVisible() {
@@ -274,5 +275,31 @@ void showConfirm() {
       ? txt(app.settings.language, Txt::CONFIRM_FACTORY)
       : txt(app.settings.language, Txt::CONFIRM_DELETE_SLOT);
   display.confirmScreen(app.settings.language, title, menu.confirmYes);
+}
+
+static const char* updateIntervalLabel(Language lang, uint32_t min) {
+  static char b[16];
+  if (min < 60) snprintf(b, sizeof(b), "%lu %s", (unsigned long)min, txt(lang, Txt::UPD_MIN));
+  else snprintf(b, sizeof(b), "%lu %s", (unsigned long)(min / 60), txt(lang, Txt::UPD_HOUR));
+  return b;
+}
+
+void showUpdateMenu() {
+  char autoState[28];
+  snprintf(autoState, sizeof(autoState), "%s: %s",
+           txt(app.settings.language, Txt::UPD_AUTO),
+           txt(app.settings.language, app.settings.autoUpdate ? Txt::STATE_ON : Txt::STATE_OFF));
+  char intLabel[28];
+  snprintf(intLabel, sizeof(intLabel), "%s: %s",
+           txt(app.settings.language, Txt::UPD_INTERVAL),
+           updateIntervalLabel(app.settings.language, app.settings.updateIntervalMin));
+  const char* items[3] = {
+    txt(app.settings.language, Txt::UPD_CHECK),
+    autoState,
+    intLabel
+  };
+  display.verticalList(app.settings.language,
+    menu.breadcrumb,
+    items, 3, menu.updateIndex, nullptr, false, true);
 }
 

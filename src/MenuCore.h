@@ -21,6 +21,10 @@ public:
   uint8_t systemIndex = 0;
   uint8_t soundIndex = 0;
   uint8_t alertIndex = 0;
+  uint8_t updateIndex = 0;
+
+  char msgLine1[40] = {0};
+  char msgLine2[40] = {0};
 
   bool confirmYes = true;
   uint8_t confirmType = 0;

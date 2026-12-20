@@ -69,6 +69,8 @@ constexpr uint8_t DEF_MAIN_DISPLAY = 0;
 constexpr bool DEF_WEB_ENABLED = false;
 constexpr bool DEF_WIFI_ENABLED = false;
 constexpr bool DEF_CYCLIC = false;
+constexpr bool DEF_AUTO_UPDATE = false;
+constexpr uint32_t DEF_UPDATE_INTERVAL_MIN = 360; // 6 часов
 
 // ---------- Wi-Fi / OTA ----------
 constexpr const char* WIFI_AP_NAME = "Knitting-Counter-Setup";
@@ -77,14 +79,21 @@ constexpr const char* OTA_HOSTNAME = "knitting-counter";
 constexpr const char* OTA_PASSWORD = "knit2024";
 constexpr uint16_t OTA_PORT = 3232;
 
+// Периодичность автообновления (минуты) — допустимые значения.
+constexpr uint32_t UPDATE_INTERVALS_MIN[] = { 10, 30, 60, 360, 720, 1440 };
+constexpr uint8_t UPDATE_INTERVALS_COUNT = 6;
+
+// Синхронизация времени по NTP.
+constexpr long TIME_GMT_OFFSET_SEC = 3 * 3600; // UTC+3 (Москва)
+constexpr int  TIME_DST_OFFSET_SEC = 0;
+
 // ---------- Remote update (pull over HTTPS) ----------
 // Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (1.9.0 = 10900, 1.9.1 = 10901, 2.0.0 = 20000).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 10902; // 1.9.2
+constexpr uint32_t FIRMWARE_VERSION = 10903; // 1.9.3
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
-constexpr uint32_t OTA_CHECK_INTERVAL_MS = 10000UL; // every 10 seconds (TEST)
 
 #ifndef DEBUG_LEVEL
 #define DEBUG_LEVEL 0
@@ -127,7 +136,9 @@ enum class Screen : uint8_t {
   Confirm,
   NumberEdit,
   WiFiScreen,
-  About
+  About,
+  UpdateMenu,
+  Message
 };
 
 enum class EditContext : uint8_t { Rows, Target, Slot, AlertStep };
@@ -136,7 +147,7 @@ enum class SettingContext : uint8_t { None, Language, Confirmation, MainDisplay,
 // Individual settings (reached from the Display / System submenus or directly).
 enum class Setting : uint8_t {
   Language, Digits, Sleep, Brightness, SensorLock, Confirm, MainDisplay, Extra,
-  Web, WiFi, Cyclic, FactoryReset, About
+  Web, WiFi, Cyclic, Updates, FactoryReset, About
 };
 
 struct Settings {
@@ -161,6 +172,8 @@ struct Settings {
   bool webEnabled = DEF_WEB_ENABLED;
   bool wifiEnabled = DEF_WIFI_ENABLED;
   bool cyclic = DEF_CYCLIC;
+  bool autoUpdate = DEF_AUTO_UPDATE;
+  uint32_t updateIntervalMin = DEF_UPDATE_INTERVAL_MIN;
 };
 
 struct AppState {

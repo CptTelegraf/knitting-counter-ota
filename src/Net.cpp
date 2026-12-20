@@ -9,6 +9,7 @@
 #include <ArduinoOTA.h>
 #include <Update.h>
 #include <Preferences.h>
+#include <time.h>
 
 extern DisplayCore display;
 
@@ -139,7 +140,9 @@ void Net::connectSaved() {
 
 void Net::startServices() {
   mode_ = State::Connected;
-  lastCheck_ = millis() - (OTA_CHECK_INTERVAL_MS - 15000UL); // first check ~15s after connect
+  uint32_t intervalMs = (uint32_t)appState_.settings.updateIntervalMin * 60000UL;
+  lastCheck_ = millis() - (intervalMs - 30000UL); // первая проверка ~30с после подключения
+  configTime(TIME_GMT_OFFSET_SEC, TIME_DST_OFFSET_SEC, "pool.ntp.org", "time.nist.gov");
   if (webOn_) {
     server.begin();
     serverRunning_ = true;
@@ -163,7 +166,8 @@ void Net::shutdown() {
 void Net::apply(bool wifi, bool web) {
   wifiOn_ = wifi;
   webOn_ = web;
-  if (!wifiOn_ && !webOn_) { shutdown(); return; }
+  autoUpdOn_ = (app_ != nullptr) ? app_->settings.autoUpdate : false;
+  if (!wifiOn_ && !webOn_ && !autoUpdOn_) { shutdown(); return; }
   if (mode_ == State::Connected) {
     // Уже подключены — только включаем/выключаем веб-сервер по требованию.
     if (webOn_ && !serverRunning_) { server.begin(); serverRunning_ = true; }
@@ -190,6 +194,15 @@ void Net::update() {
       server.handleClient();
       ArduinoOTA.handle();
       otaPoll();
+      if (!timeSynced_ && (uint32_t)(millis() - lastTimeSyncTry_) >= 5000) {
+        lastTimeSyncTry_ = millis();
+        struct tm t;
+        if (getLocalTime(&t, 0)) {
+          snprintf(syncTime_, sizeof(syncTime_), "%02d.%02d.%04d %02d:%02d",
+                   t.tm_mday, t.tm_mon + 1, t.tm_year + 1900, t.tm_hour, t.tm_min);
+          timeSynced_ = true;
+        }
+      }
       break;
     case State::Ap:
       dnsServer.processNextRequest();
@@ -587,11 +600,19 @@ void Net::otaPoll() {
   }
 
   if (otaPhase_ == OtaPhase::Idle) {
-    if (!otaBusy_ && versionUrl_.length() > 0 &&
-        (uint32_t)(millis() - lastCheck_) >= OTA_CHECK_INTERVAL_MS) {
+    uint32_t intervalMs = (uint32_t)appState_.settings.updateIntervalMin * 60000UL;
+    if (!otaBusy_ && autoUpdOn_ && versionUrl_.length() > 0 &&
+        (uint32_t)(millis() - lastCheck_) >= intervalMs) {
       lastCheck_ = millis();
       otaPhase_ = OtaPhase::Searching;
     }
+  }
+}
+
+void Net::checkNow() {
+  if (otaPhase_ == OtaPhase::Idle && versionUrl_.length() > 0) {
+    lastCheck_ = millis();
+    otaPhase_ = OtaPhase::Searching;
   }
 }
 

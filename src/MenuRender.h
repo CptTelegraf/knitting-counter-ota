@@ -14,7 +14,7 @@ extern DisplayCore display;
 constexpr uint8_t ROOT_COUNT = 7;
 constexpr uint8_t SETTINGS_COUNT = 5;
 constexpr uint8_t DISPLAY_COUNT = 5;
-constexpr uint8_t SYSTEM_COUNT = 6;
+constexpr uint8_t SYSTEM_COUNT = 7;
 
 // Screen render functions (called from the loop screen handlers).
 void showRoot();
@@ -31,6 +31,7 @@ void showSound();
 void showSoundToggle();
 void showAlertMenu();
 void showConfirm();
+void showUpdateMenu();
 
 // Число отображаемых слотов памяти (расширяется, когда занят последний).
 uint8_t activeSlotCount();

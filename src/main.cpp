@@ -34,7 +34,8 @@ static const Setting DISPLAY_SETTINGS[DISPLAY_COUNT] = {
 };
 
 static const Setting SYSTEM_SETTINGS[SYSTEM_COUNT] = {
-  Setting::Language, Setting::Confirm, Setting::Cyclic, Setting::Web, Setting::WiFi, Setting::About
+  Setting::Language, Setting::Confirm, Setting::Cyclic, Setting::Web,
+  Setting::WiFi, Setting::Updates, Setting::About
 };
 
 static const char* settingText(Setting s) {
@@ -205,6 +206,13 @@ static void buildBreadcrumb() {
       appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
       appendBreadcrumb(txt(lang, Txt::SYSTEM_TITLE));
       appendBreadcrumb(txt(lang, Txt::ABOUT_TITLE));
+      break;
+
+    case Screen::UpdateMenu:
+    case Screen::Message:
+      appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
+      appendBreadcrumb(txt(lang, Txt::SYSTEM_TITLE));
+      appendBreadcrumb(txt(lang, Txt::UPDATES_TITLE));
       break;
 
     case Screen::AlertMenu:
@@ -509,6 +517,10 @@ static void beginSetting(Setting s) {
       break;
     case Setting::WiFi:
       menu.screen = Screen::WiFiScreen;
+      break;
+    case Setting::Updates:
+      menu.updateIndex = 0;
+      menu.screen = Screen::UpdateMenu;
       break;
     case Setting::Cyclic:
       menu.settingContext = SettingContext::Cyclic;
@@ -1197,9 +1209,55 @@ void loop() {
 
   if (menu.screen == Screen::About) {
     if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::SystemMenu; menu.systemIndex = 5; menu.touch();
+      menu.screen = Screen::SystemMenu; menu.systemIndex = 6; menu.touch();
     }
-    display.aboutScreen(app.settings.language, menu.breadcrumb);
+    display.aboutScreen(app.settings.language, menu.breadcrumb, net.syncTime());
+    return;
+  }
+
+  if (menu.screen == Screen::UpdateMenu) {
+    if (up) {
+      menu.updateIndex = moveIn(menu.updateIndex, -1, 3, app.settings.cyclic);
+      menu.touch();
+    } else if (down) {
+      menu.updateIndex = moveIn(menu.updateIndex, +1, 3, app.settings.cyclic);
+      menu.touch();
+    } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::SystemMenu; menu.systemIndex = 5; menu.touch();
+    } else if (ev == ButtonEvent::Ok) {
+      if (menu.updateIndex == 0) {
+        if (net.connected()) {
+          net.checkNow();
+        } else {
+          snprintf(menu.msgLine1, sizeof(menu.msgLine1), "%s", txt(app.settings.language, Txt::MSG_NO_INTERNET));
+          menu.msgLine2[0] = 0;
+          menu.screen = Screen::Message;
+        }
+      } else if (menu.updateIndex == 1) {
+        app.settings.autoUpdate = !app.settings.autoUpdate;
+        net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+        saveSoon(); acceptedAction();
+      } else {
+        uint32_t cur = app.settings.updateIntervalMin;
+        int idx = -1;
+        for (int i = 0; i < UPDATE_INTERVALS_COUNT; ++i)
+          if ((uint32_t)UPDATE_INTERVALS_MIN[i] == cur) { idx = i; break; }
+        if (idx < 0) idx = 0;
+        idx = (idx + 1) % UPDATE_INTERVALS_COUNT;
+        app.settings.updateIntervalMin = UPDATE_INTERVALS_MIN[idx];
+        saveSoon(); acceptedAction();
+      }
+      menu.touch();
+    }
+    showUpdateMenu();
+    return;
+  }
+
+  if (menu.screen == Screen::Message) {
+    if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::UpdateMenu; menu.touch();
+    }
+    display.message(app.settings.language, menu.breadcrumb, menu.msgLine1, menu.msgLine2);
     return;
   }
 

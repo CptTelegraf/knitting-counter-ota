@@ -26,13 +26,16 @@ public:
   void setSaveHandler(void (*fn)());   // apply side effects + save after web change
 
   OtaPhase otaPhase() const { return otaPhase_; }
+  void checkNow();                       // ручная проверка обновления
   bool updateFromUrl(const String& url); // download+flash firmware from URL
+  const char* syncTime() const { return syncTime_; }
   String updateUrl() const { return updateUrl_; }
   String versionUrl() const { return versionUrl_; }
 
 private:
   bool wifiOn_ = false;
   bool webOn_ = false;
+  bool autoUpdOn_ = false;
   bool otaBusy_ = false;
   State mode_ = State::Off;
   uint32_t connectStart_ = 0;
@@ -61,6 +64,9 @@ private:
   HTTPClient* otaHttp_ = nullptr;
   int otaLen_ = 0;
   size_t otaWritten_ = 0;
+  char syncTime_[32] = {0};
+  bool timeSynced_ = false;
+  uint32_t lastTimeSyncTry_ = 0;
 
   void beginConnect();
   void startServices();

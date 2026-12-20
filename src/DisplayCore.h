@@ -33,7 +33,7 @@ public:
                   const char* ssidLine, const char* passLine,
                   const char* hint1, const char* hint2);
   void otaScreen(const char* status, int percent);
-  void aboutScreen(Language lang, const char* title);
+  void aboutScreen(Language lang, const char* title, const char* syncTime = nullptr);
   void sleep();
   void wake();
   bool sleeping() const { return sleeping_; }

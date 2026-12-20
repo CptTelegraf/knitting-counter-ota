@@ -79,6 +79,7 @@ enum class Txt : uint16_t {
   ABOUT_LINE1,
   ABOUT_LINE2,
   ABOUT_LINE3,
+  ABOUT_TIME_FMT,
 
   WIFI_TITLE,
   WIFI_AP_NAME,
@@ -124,6 +125,7 @@ enum class Txt : uint16_t {
   WIFI_SAVED,
 
   SET_CYCLIC,
+  SET_UPDATES,
 
   SET_DISPLAY,
   SET_SYSTEM,
@@ -156,6 +158,15 @@ enum class Txt : uint16_t {
   OTA_CHECKING,
   OTA_UPDATING,
 
+  UPDATES_TITLE,
+  UPD_CHECK,
+  UPD_AUTO,
+  UPD_INTERVAL,
+  UPD_MIN,
+  UPD_HOUR,
+  MSG_NO_INTERNET,
+  MSG_NO_UPDATE,
+
   COUNT
 };
 
@@ -163,8 +174,8 @@ inline const char* txt(Language lang, Txt id) {
   const bool ru = (lang == Language::RU);
   switch (id) {
     case Txt::APP_NAME: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::APP_VERSION: return "v1.9.0";
-    case Txt::SPLASH_TITLE: return ru ? "КОМП v1.9.0" : "COUNTER v1.9.0";
+    case Txt::APP_VERSION: return "v1.9.3";
+    case Txt::SPLASH_TITLE: return ru ? "КОМП v1.9.3" : "COUNTER v1.9.3";
     case Txt::SPLASH_SUBTITLE: return ru ? "ВЯЗАЛЬНЫЙ" : "KNITTING";
     case Txt::MENU_TITLE: return ru ? "МЕНЮ" : "MENU";
 
@@ -234,8 +245,9 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::ABOUT_TITLE: return ru ? "О ПРОГРАММЕ" : "ABOUT";
     case Txt::ABOUT_LINE1: return ru ? "Название: Счетовод" : "Name: Knitting Counter";
-    case Txt::ABOUT_LINE2: return ru ? "Версия: 1.9.0" : "Version: 1.9.0";
+    case Txt::ABOUT_LINE2: return ru ? "Версия: 1.9.3" : "Version: 1.9.3";
     case Txt::ABOUT_LINE3: return ru ? "Автор: Савинецкий С.В." : "Author: S.V. Savinetskiy";
+    case Txt::ABOUT_TIME_FMT: return ru ? "Время: %s" : "Time: %s";
 
     case Txt::WIFI_TITLE: return "WI-FI";
     case Txt::WIFI_AP_NAME: return "Knitting-Counter-Setup";
@@ -281,6 +293,7 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::WIFI_SAVED: return ru ? "Сохранено. Подключаюсь..." : "Saved. Connecting...";
 
     case Txt::SET_CYCLIC: return ru ? "Меню по кругу" : "Wrap menu";
+    case Txt::SET_UPDATES: return ru ? "Обновления" : "Updates";
 
     case Txt::SET_DISPLAY: return ru ? "Экран" : "Display";
     case Txt::SET_SYSTEM: return ru ? "Система" : "System";
@@ -313,6 +326,15 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::OTA_CHECKING: return ru ? "Поиск обновления..." : "Checking for update...";
     case Txt::OTA_UPDATING: return ru ? "Идет обновление..." : "Updating...";
+
+    case Txt::UPDATES_TITLE: return ru ? "ОБНОВЛЕНИЯ" : "UPDATES";
+    case Txt::UPD_CHECK: return ru ? "Проверить обновление" : "Check for update";
+    case Txt::UPD_AUTO: return ru ? "Автообновления" : "Auto-update";
+    case Txt::UPD_INTERVAL: return ru ? "Периодичность" : "Interval";
+    case Txt::UPD_MIN: return ru ? "мин" : "min";
+    case Txt::UPD_HOUR: return ru ? "ч" : "h";
+    case Txt::MSG_NO_INTERNET: return ru ? "Нет подключения к интернету" : "No internet connection";
+    case Txt::MSG_NO_UPDATE: return ru ? "Обновлений нет" : "No updates";
 
     default: return "";
   }

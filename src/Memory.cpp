@@ -68,6 +68,8 @@ void Memory::load(AppState& s) {
   s.settings.webEnabled = prefs.getBool("weben", DEF_WEB_ENABLED);
   s.settings.wifiEnabled = prefs.getBool("wifien", DEF_WIFI_ENABLED);
   s.settings.cyclic = prefs.getBool("cyclic", DEF_CYCLIC);
+  s.settings.autoUpdate = prefs.getBool("autoupd", DEF_AUTO_UPDATE);
+  s.settings.updateIntervalMin = constrain(prefs.getULong("updint", DEF_UPDATE_INTERVAL_MIN), 10UL, 1440UL);
 }
 
 void Memory::writeAll(const AppState& s) {
@@ -103,6 +105,8 @@ void Memory::writeAll(const AppState& s) {
   prefs.putBool("weben", s.settings.webEnabled);
   prefs.putBool("wifien", s.settings.wifiEnabled);
   prefs.putBool("cyclic", s.settings.cyclic);
+  prefs.putBool("autoupd", s.settings.autoUpdate);
+  prefs.putULong("updint", s.settings.updateIntervalMin);
 }
 
 void Memory::requestSave(const AppState&) {
