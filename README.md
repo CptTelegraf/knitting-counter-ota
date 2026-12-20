@@ -1,0 +1,49 @@
+# Knitting Counter v8
+
+This build is based directly on the last known working v6.3 project and adds only the requested changes.
+
+## Pinout
+GPIO0 battery ADC (divider 2x100k)
+GPIO2 UP
+GPIO1 DOWN
+GPIO3 BACK
+GPIO4 OK
+GPIO7 Hall
+GPIO6 buzzer
+GPIO8 OLED SDA
+GPIO9 OLED SCL
+
+## Changes in v8
+- Main counter and slot value editors show 4 digits immediately.
+- Target editor shows 5 digits.
+- Numeric editor: short OK/BACK only move cursor; long OK saves; long BACK cancels; timeout cancels.
+- Up/down hold repeats after a short delay, then once per second.
+- Timer editor is fixed `00:00`; short OK/BACK move selection, long OK saves, long BACK cancels.
+- Timer becomes disabled automatically at 00:00. The stored preset remains and enabling again starts from the preset.
+- Timer-finished sound has higher priority and cannot be cut by Hall/sensor sounds.
+- Toggle screens use `Включено` / `Выключено`.
+- Target has third action `Из слота` / `From slot`.
+- Successful saved actions show a check mark and may play a save sound.
+- Sound settings include Master sound, Save sound, Sensor sound and Click volume.
+- Click volume previews the sound on every adjustment.
+- Alert step is in the root menu, independent of the normal sound submenu; when enabled, `Шаг <n>` / `Step <n>` is shown in the lower-left of the main screen.
+- Progress bar is narrower and leaves space for the battery icon.
+- Battery monitoring is enabled; the divider (2x100k) is connected to GPIO0 (ADC1_CH0, works even with Wi-Fi on).
+- Settings include an «О программе» / About screen.
+- Numeric sliders save on a short OK press, matching the on-screen hint.
+
+## Build
+Use PlatformIO with the existing environment. Recommended sequence:
+Clean -> Build -> Upload.
+
+## Wi-Fi / Web / OTA
+- Настройки -> Веб-сайт (вкл) поднимает Wi-Fi, веб-дашборд и OTA.
+- Настройки -> WI-FI -> OK открывает точку доступа `Knitting-Counter-Setup`
+  (пароль `12345678`) для ввода логина/пароля сети. При отсутствии/неверных
+  сохранённых данных она поднимается автоматически при включении Веб-сайта.
+- Веб-дашборд: `http://<ip>/` (счётчик, настройки, батарея), обновление прошивки:
+  `http://<ip>/update`.
+- OTA из VSCode/PlatformIO: окружение `esp32-c3-supermini-ota`
+  (пароль `knit2024`, порт `3232`, hostname `knitting-counter`). Впишите IP в
+  `upload_port`.
+

@@ -1,0 +1,129 @@
+#include "Memory.h"
+
+static constexpr const char* NS = "knitcnt";
+static constexpr uint8_t NVS_VERSION = 7;
+
+bool Memory::begin() {
+  return prefs.begin(NS, false);
+}
+
+void Memory::setDefaults(AppState& s) {
+  s = AppState{};
+}
+
+void Memory::load(AppState& s) {
+  setDefaults(s);
+
+  // Structure version guard: reset if the stored data belongs to a different
+  // NVS layout (NVS_VERSION is bumped whenever the field layout changes).
+  const uint8_t stored = prefs.getUChar("ver", 0);
+  if (stored != 0 && stored != NVS_VERSION) {
+    DBG_PRINT("[NVS] version mismatch (");
+    DBG_PRINT(stored);
+    DBG_PRINTLN(") -> reset");
+    prefs.clear();
+    writeAll(s);
+    return;
+  }
+
+  s.rows = constrain(prefs.getLong("rows", 0), 0L, (long)MAX_ROWS);
+
+  for (uint8_t i = 0; i < MAX_SLOTS; ++i) {
+    char k[10];
+    snprintf(k, sizeof(k), "slot%u", i);
+    s.slots[i] = constrain(prefs.getLong(k, 0), 0L, (long)MAX_ROWS);
+    snprintf(k, sizeof(k), "valid%u", i);
+    s.slotValid[i] = prefs.getBool(k, false);
+  }
+
+  s.settings.language = prefs.getBool("en", false) ? Language::EN : Language::RU;
+  s.settings.startDigits = constrain(prefs.getUChar("digits", DEF_START_DIGITS), (uint8_t)2, (uint8_t)5);
+
+  s.settings.sleepMin = prefs.getUChar("sleep", DEF_SLEEP_MIN);
+  if (s.settings.sleepMin != 0 && s.settings.sleepMin != 5 &&
+      s.settings.sleepMin != 10 && s.settings.sleepMin != 20)
+    s.settings.sleepMin = 0;
+
+  s.settings.brightness = constrain(prefs.getUChar("bright", DEF_BRIGHTNESS), (uint8_t)1, (uint8_t)5);
+  s.settings.sensorLockMs = constrain(prefs.getUShort("lock", DEF_SENSOR_LOCK_MS), (uint16_t)0, (uint16_t)5000);
+  s.settings.confirm = prefs.getBool("confirm", DEF_CONFIRM);
+  s.settings.mute = prefs.getBool("mute", DEF_MUTE);
+  s.settings.saveSound = prefs.getBool("saveSound", DEF_SAVE_SOUND);
+  s.settings.sensorSound = prefs.getBool("sensorSound", DEF_SENSOR_SOUND);
+  s.settings.clickLevel = constrain(prefs.getUChar("click", DEF_CLICK_LEVEL), (uint8_t)1, (uint8_t)5);
+
+  s.settings.alertStep = constrain(prefs.getUChar("alert", DEF_ALERT_STEP), (uint8_t)0, (uint8_t)255);
+  s.settings.alertStepPreset = constrain(prefs.getUChar("alertpre", 0), (uint8_t)0, (uint8_t)255);
+
+  s.settings.timerEnabled = prefs.getBool("tmren", DEF_TIMER_ENABLED);
+  s.settings.timerPresetSec = min<uint32_t>(prefs.getULong("tmrpre", DEF_TIMER_PRESET_SEC), MAX_TIMER_SEC);
+
+  uint8_t md = prefs.getUChar("mainmd", DEF_MAIN_DISPLAY);
+  s.settings.mainDisplay = (md <= 1) ? static_cast<MainDisplayMode>(md) : MainDisplayMode::Count;
+  uint8_t me = prefs.getUChar("mainextra", 0);
+  s.settings.mainExtra = (me <= 2) ? static_cast<ExtraIndicator>(me) : ExtraIndicator::None;
+
+  s.settings.target = constrain(prefs.getLong("target", 0), 0L, (long)MAX_TARGET);
+  s.settings.targetEnabled = prefs.getBool("ten", s.settings.target > 0) && s.settings.target > 0;
+  s.settings.webEnabled = prefs.getBool("weben", DEF_WEB_ENABLED);
+  s.settings.wifiEnabled = prefs.getBool("wifien", DEF_WIFI_ENABLED);
+  s.settings.cyclic = prefs.getBool("cyclic", DEF_CYCLIC);
+}
+
+void Memory::writeAll(const AppState& s) {
+  prefs.putUChar("ver", NVS_VERSION);
+  prefs.putLong("rows", s.rows);
+
+  for (uint8_t i = 0; i < MAX_SLOTS; ++i) {
+    char k[10];
+    snprintf(k, sizeof(k), "slot%u", i);
+    prefs.putLong(k, s.slots[i]);
+    snprintf(k, sizeof(k), "valid%u", i);
+    prefs.putBool(k, s.slotValid[i]);
+  }
+
+  prefs.putBool("en", s.settings.language == Language::EN);
+  prefs.putUChar("digits", s.settings.startDigits);
+  prefs.putUChar("sleep", s.settings.sleepMin);
+  prefs.putUChar("bright", s.settings.brightness);
+  prefs.putUShort("lock", s.settings.sensorLockMs);
+  prefs.putBool("confirm", s.settings.confirm);
+  prefs.putBool("mute", s.settings.mute);
+  prefs.putBool("saveSound", s.settings.saveSound);
+  prefs.putBool("sensorSound", s.settings.sensorSound);
+  prefs.putUChar("click", s.settings.clickLevel);
+  prefs.putUChar("alert", s.settings.alertStep);
+  prefs.putUChar("alertpre", s.settings.alertStepPreset);
+  prefs.putBool("tmren", s.settings.timerEnabled);
+  prefs.putULong("tmrpre", s.settings.timerPresetSec);
+  prefs.putUChar("mainmd", (uint8_t)s.settings.mainDisplay);
+  prefs.putUChar("mainextra", (uint8_t)s.settings.mainExtra);
+  prefs.putLong("target", s.settings.target);
+  prefs.putBool("ten", s.settings.targetEnabled);
+  prefs.putBool("weben", s.settings.webEnabled);
+  prefs.putBool("wifien", s.settings.wifiEnabled);
+  prefs.putBool("cyclic", s.settings.cyclic);
+}
+
+void Memory::requestSave(const AppState&) {
+  pending = true;
+  pendingAt = millis() + NVS_SAVE_DELAY_MS;
+}
+
+void Memory::service(const AppState& s) {
+  if (pending && (int32_t)(millis() - pendingAt) >= 0) {
+    writeAll(s);
+    pending = false;
+  }
+}
+
+void Memory::saveNow(const AppState& s) {
+  writeAll(s);
+  pending = false;
+}
+
+void Memory::factoryReset(AppState& s) {
+  prefs.clear();
+  setDefaults(s);
+  writeAll(s);
+}
