@@ -81,7 +81,7 @@ constexpr uint16_t OTA_PORT = 3232;
 // Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (1.9.0 = 10900, 1.9.1 = 10901, 2.0.0 = 20000).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 10900; // 1.9.0
+constexpr uint32_t FIRMWARE_VERSION = 10901; // 1.9.1
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
 constexpr uint32_t OTA_CHECK_INTERVAL_MS = 10000UL; // every 10 seconds (TEST)
@@ -102,6 +102,8 @@ enum class Language : uint8_t { RU = 0, EN = 1 };
 enum class MainDisplayMode : uint8_t { Count = 0, Remaining = 1 };
 enum class ExtraIndicator : uint8_t { None = 0, Progress = 1, Percent = 2 };
 enum class NetIcon : uint8_t { None = 0, HomeWifi = 1, Ap = 2, Web = 3, Connecting = 4 };
+enum class OtaIcon : uint8_t { None = 0, Search = 1, Download = 2 };
+enum class OtaPhase : uint8_t { Idle = 0, Searching = 1, Downloading = 2, Finalizing = 3 };
 enum class ButtonEvent : uint8_t { None = 0, Up, Down, UpRepeat, DownRepeat, Back, BackLong, Ok, OkLong };
 
 enum class Screen : uint8_t {

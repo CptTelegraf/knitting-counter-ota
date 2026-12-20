@@ -189,10 +189,7 @@ void Net::update() {
     case State::Connected:
       server.handleClient();
       ArduinoOTA.handle();
-      if (!otaBusy_ && (uint32_t)(millis() - lastCheck_) >= OTA_CHECK_INTERVAL_MS) {
-        lastCheck_ = millis();
-        checkForUpdate(); // blocking; self-reboots on success
-      }
+      otaPoll();
       break;
     case State::Ap:
       dnsServer.processNextRequest();
@@ -560,16 +557,80 @@ void Net::handleSaveVariables() {
   if (saveHandler_) saveHandler_();
 }
 
-void Net::checkForUpdate() {
-  if (versionUrl_.length() == 0) return;
-  const Language lang = appState_.settings.language;
-  display.otaScreen(txt(lang, Txt::OTA_CHECKING), -1);
-  if (checkVersion(versionUrl_) <= 0) return;
-  Serial.println("[OTA] New firmware available, updating...");
-  display.otaScreen(txt(lang, Txt::OTA_UPDATING), 0);
-  if (updateFromUrl(updateUrl_)) {
-    delay(300);
+void Net::otaPoll() {
+  if (otaPhase_ == OtaPhase::Downloading) {
+    if (otaClient_) {
+      int avail = otaClient_->available();
+      if (avail > 0) {
+        uint8_t buf[1024];
+        size_t toRead = min((size_t)avail, sizeof(buf));
+        int r = otaClient_->read(buf, toRead);
+        if (r > 0) {
+          Update.write(buf, (size_t)r);
+          otaWritten_ += (size_t)r;
+        }
+      }
+    }
+    bool done = otaWritten_ >= (size_t)otaLen_;
+    bool closed = otaClient_ && !otaClient_->connected() && otaClient_->available() == 0;
+    if (done || closed) finishDownload();
+    return;
+  }
+
+  if (otaPhase_ == OtaPhase::Searching) {
+    otaPhase_ = OtaPhase::Idle;
+    if (versionUrl_.length() > 0 && checkVersion(versionUrl_) > 0) {
+      Serial.println("[OTA] New firmware available, downloading...");
+      startDownload();
+    }
+    return;
+  }
+
+  if (otaPhase_ == OtaPhase::Idle) {
+    if (!otaBusy_ && versionUrl_.length() > 0 &&
+        (uint32_t)(millis() - lastCheck_) >= OTA_CHECK_INTERVAL_MS) {
+      lastCheck_ = millis();
+      otaPhase_ = OtaPhase::Searching;
+    }
+  }
+}
+
+void Net::startDownload() {
+  otaClient_ = new WiFiClientSecure();
+  otaClient_->setInsecure();
+  otaHttp_ = new HTTPClient();
+  otaHttp_->setTimeout(30000);
+  if (!otaHttp_->begin(*otaClient_, updateUrl_)) { cleanupOta(); return; }
+  int code = otaHttp_->GET();
+  if (code != HTTP_CODE_OK) { cleanupOta(); return; }
+  otaLen_ = otaHttp_->getSize();
+  if (otaLen_ <= 0 || !Update.begin((size_t)otaLen_)) { cleanupOta(); return; }
+  otaWritten_ = 0;
+  otaPhase_ = OtaPhase::Downloading;
+}
+
+void Net::cleanupOta() {
+  if (otaHttp_) { otaHttp_->end(); delete otaHttp_; otaHttp_ = nullptr; }
+  if (otaClient_) { delete otaClient_; otaClient_ = nullptr; }
+  otaLen_ = 0;
+  otaWritten_ = 0;
+  otaPhase_ = OtaPhase::Idle;
+}
+
+void Net::finishDownload() {
+  bool ok = (otaWritten_ == (size_t)otaLen_) && Update.end(true);
+  if (otaHttp_) { otaHttp_->end(); delete otaHttp_; otaHttp_ = nullptr; }
+  if (otaClient_) { delete otaClient_; otaClient_ = nullptr; }
+  otaLen_ = 0;
+  otaWritten_ = 0;
+  if (ok) {
+    otaPhase_ = OtaPhase::Finalizing;
+    display.otaScreen(txt(appState_.settings.language, Txt::OTA_UPDATING), -1);
+    delay(600);
     ESP.restart();
+  } else {
+    Serial.println("[OTA] download failed");
+    otaPhase_ = OtaPhase::Idle;
   }
 }
 
@@ -601,33 +662,10 @@ bool Net::updateFromUrl(const String& url) {
   int len = http.getSize();
   if (len <= 0) { http.end(); return false; }
   if (!Update.begin((size_t)len)) { http.end(); return false; }
-
-  const Language lang = appState_.settings.language;
-  WiFiClient* stream = http.getStreamPtr();
-  uint8_t buf[1024];
-  size_t total = 0;
-  uint8_t lastPct = 255;
-  while (total < (size_t)len && (stream->connected() || stream->available() > 0)) {
-    int avail = stream->available();
-    if (avail > 0) {
-      size_t toRead = min((size_t)avail, sizeof(buf));
-      int r = stream->read(buf, toRead);
-      if (r > 0) {
-        Update.write(buf, (size_t)r);
-        total += (size_t)r;
-        uint8_t pct = (uint8_t)((uint64_t)total * 100 / (size_t)len);
-        if (pct != lastPct) {
-          lastPct = pct;
-          display.otaScreen(txt(lang, Txt::OTA_UPDATING), pct);
-        }
-      }
-    } else {
-      delay(5);
-    }
-  }
-  bool ok = (total == (size_t)len) && Update.end(true);
+  size_t written = Update.writeStream(*http.getStreamPtr());
+  bool ok = (written == (size_t)len) && Update.end(true);
   http.end();
-  Serial.printf("[OTA] URL update wrote %u / %d, ok=%d\n", (unsigned)total, len, (int)ok);
+  Serial.printf("[OTA] URL update wrote %u / %d, ok=%d\n", (unsigned)written, len, (int)ok);
   return ok;
 }
 

@@ -1,5 +1,7 @@
 #pragma once
 #include <Arduino.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
 #include "Config.h"
 
 class Net {
@@ -23,7 +25,7 @@ public:
   void bind(AppState* app);            // pointer to live AppState (web writes)
   void setSaveHandler(void (*fn)());   // apply side effects + save after web change
 
-  void checkForUpdate();               // check version + self-update (periodic)
+  OtaPhase otaPhase() const { return otaPhase_; }
   bool updateFromUrl(const String& url); // download+flash firmware from URL
   String updateUrl() const { return updateUrl_; }
   String versionUrl() const { return versionUrl_; }
@@ -54,6 +56,12 @@ private:
   String updateUrl_;
   uint32_t lastCheck_ = 0;
 
+  OtaPhase otaPhase_ = OtaPhase::Idle;
+  WiFiClientSecure* otaClient_ = nullptr;
+  HTTPClient* otaHttp_ = nullptr;
+  int otaLen_ = 0;
+  size_t otaWritten_ = 0;
+
   void beginConnect();
   void startServices();
   void stopServer();
@@ -71,4 +79,8 @@ private:
   void renderVariables();
   int checkVersion(const String& verUrl);
   void saveUpdateUrls();
+  void otaPoll();
+  void startDownload();
+  void cleanupOta();
+  void finishDownload();
 };

@@ -165,8 +165,8 @@ inline const char* txt(Language lang, Txt id) {
   const bool ru = (lang == Language::RU);
   switch (id) {
     case Txt::APP_NAME: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::APP_VERSION: return "v1.9.0";
-    case Txt::SPLASH_TITLE: return ru ? "КОМП v1.9.0" : "COUNTER v1.9.0";
+    case Txt::APP_VERSION: return "v1.9.1";
+    case Txt::SPLASH_TITLE: return ru ? "КОМП v1.9.1" : "COUNTER v1.9.1";
     case Txt::SPLASH_SUBTITLE: return ru ? "ВЯЗАЛЬНЫЙ" : "KNITTING";
     case Txt::MENU_TITLE: return ru ? "МЕНЮ" : "MENU";
 
@@ -236,7 +236,7 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::ABOUT_TITLE: return ru ? "О ПРОГРАММЕ" : "ABOUT";
     case Txt::ABOUT_LINE1: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::ABOUT_LINE2: return ru ? "Версия: 1.9.0" : "Version: 1.9.0";
+    case Txt::ABOUT_LINE2: return ru ? "Версия: 1.9.1" : "Version: 1.9.1";
     case Txt::ABOUT_LINE3: return "ESP32-C3";
     case Txt::ABOUT_LINE4: return "OLED SSD1306";
     case Txt::ABOUT_LINE5: return "NVS v7";
@@ -316,7 +316,7 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::WEB_UPDATE_ERROR: return ru ? "Ошибка проверки обновления" : "Update check failed";
 
     case Txt::OTA_CHECKING: return ru ? "Поиск обновления..." : "Checking for update...";
-    case Txt::OTA_UPDATING: return ru ? "Обновление..." : "Updating...";
+    case Txt::OTA_UPDATING: return ru ? "Идет обновление..." : "Updating...";
 
     default: return "";
   }

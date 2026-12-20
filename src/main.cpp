@@ -694,7 +694,13 @@ void loop() {
     } else if (net.state() == Net::State::Ap) {
       icon = NetIcon::Ap;
     }
-    display.mainScreen(app, timerRemainingSec, app.settings.alertStep, battery.percent(), battery.valid(), icon);
+    OtaIcon otaIcon = OtaIcon::None;
+    switch (net.otaPhase()) {
+      case OtaPhase::Searching:   otaIcon = OtaIcon::Search; break;
+      case OtaPhase::Downloading: otaIcon = OtaIcon::Download; break;
+      default: break;
+    }
+    display.mainScreen(app, timerRemainingSec, app.settings.alertStep, battery.percent(), battery.valid(), icon, otaIcon);
     return;
   }
 

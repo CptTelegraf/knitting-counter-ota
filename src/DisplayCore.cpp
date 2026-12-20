@@ -102,17 +102,22 @@ void DisplayCore::drawLargeNumber(const char* text) {
 
 void DisplayCore::mainScreen(const AppState& s, uint32_t timerRemainingSec,
                              uint8_t alertStep, uint8_t batteryLevel, bool batteryValid,
-                             NetIcon icon) {
+                             NetIcon icon, OtaIcon otaIcon) {
   if (sleeping_) return;
   oled.clearBuffer();
 
   if (s.settings.timerEnabled) drawTimer(timerRemainingSec);
   if (s.settings.targetEnabled) drawTargetCorner(s.settings.language, s.settings.target);
   switch (icon) {
-    case NetIcon::HomeWifi:   drawWifiIcon(64, 7); break;
-    case NetIcon::Connecting: drawWifiConnecting(64, 7); break;
-    case NetIcon::Ap:         drawApIcon(64, 7);   break;
-    case NetIcon::Web:        drawWebIcon(64, 7);  break;
+    case NetIcon::HomeWifi:   drawWifiIcon(58, 7); break;
+    case NetIcon::Connecting: drawWifiConnecting(58, 7); break;
+    case NetIcon::Ap:         drawApIcon(58, 7);   break;
+    case NetIcon::Web:        drawWebIcon(58, 7);  break;
+    default: break;
+  }
+  switch (otaIcon) {
+    case OtaIcon::Search:   drawSearchIcon(74, 7); break;
+    case OtaIcon::Download: drawDownloadIcon(74, 7); break;
     default: break;
   }
 
@@ -337,6 +342,18 @@ void DisplayCore::drawWifiConnecting(int cx, int cy) {
   oled.drawDisc(cx, cy + 3, 2);
   if (s >= 1) oled.drawCircle(cx, cy, 2, U8G2_DRAW_UPPER_RIGHT | U8G2_DRAW_UPPER_LEFT);
   if (s >= 2) oled.drawCircle(cx, cy, 5, U8G2_DRAW_UPPER_RIGHT | U8G2_DRAW_UPPER_LEFT);
+}
+
+void DisplayCore::drawSearchIcon(int cx, int cy) {
+  oled.drawCircle(cx - 2, cy - 2, 4, U8G2_DRAW_ALL);
+  oled.drawLine(cx + 2, cy + 2, cx + 6, cy + 6);
+}
+
+void DisplayCore::drawDownloadIcon(int cx, int cy) {
+  oled.drawVLine(cx, cy - 5, 7);
+  oled.drawLine(cx - 3, cy - 2, cx, cy + 1);
+  oled.drawLine(cx + 3, cy - 2, cx, cy + 1);
+  oled.drawHLine(cx - 4, cy + 3, 9);
 }
 
 void DisplayCore::otaScreen(const char* status, int percent) {

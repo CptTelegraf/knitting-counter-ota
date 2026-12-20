@@ -12,7 +12,7 @@ public:
 
   void mainScreen(const AppState& s, uint32_t timerRemainingSec,
                   uint8_t alertStep, uint8_t batteryLevel, bool batteryValid,
-                  NetIcon icon = NetIcon::None);
+                  NetIcon icon = NetIcon::None, OtaIcon otaIcon = OtaIcon::None);
   void verticalList(Language lang, const char* title, const char* const* items,
                     uint8_t count, uint8_t selected,
                     const char* corner = nullptr, bool savedIcon = false,
@@ -52,4 +52,6 @@ private:
   void drawApIcon(int cx, int cy);
   void drawWebIcon(int cx, int cy);
   void drawWifiConnecting(int cx, int cy);
+  void drawSearchIcon(int cx, int cy);
+  void drawDownloadIcon(int cx, int cy);
 };
