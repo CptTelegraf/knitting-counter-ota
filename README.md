@@ -1,4 +1,4 @@
-# Knitting Counter v1.9.3
+# Knitting Counter v0.9.4
 
 This build is based directly on the last known working project and adds only the requested changes.
 
@@ -13,7 +13,7 @@ GPIO6 buzzer
 GPIO8 OLED SDA
 GPIO9 OLED SCL
 
-## Changes in v1.9.3
+## Changes in v0.9.4
 - Main counter and slot value editors show 4 digits immediately.
 - Target editor shows 5 digits.
 - Numeric editor: short OK/BACK only move cursor; long OK saves; long BACK cancels; timeout cancels.
@@ -31,6 +31,10 @@ GPIO9 OLED SCL
 - Battery monitoring is enabled; the divider (2x100k) is connected to GPIO0 (ADC1_CH0, works even with Wi-Fi on).
 - Settings include an «О программе» / About screen.
 - Numeric sliders save on a short OK press, matching the on-screen hint.
+- «Система → Обновления» переработано: короткие строки, «Автообновления» открывается тумблером, «Периодичность» — прокручиваемым списком. Автообновление больше не держит Wi-Fi постоянно (поднимает его только на проверку и гасит), ручная проверка работает при выключенном Wi-Fi.
+- «Настройки устройства → Питание»: Keep-alive через короткие неблокирующие импульсы ESP-NOW (периодичность 5/10/20/30 с, длительность 100…1000 мс, мощность TX 8.5…19.5 дБм) — чтобы плата питания не отключалась в простое. По умолчанию включён: 20 с / 100 мс / 8.5 дБм.
+- «Сброс настроек» полностью очищает сохранённые данные: настройки, счётчик, слоты, цель, таймер, Wi-Fi-сеть и URL обновлений; значения по умолчанию — звук включён, Wi-Fi/сайт/автообновление выключены, keep-alive включён (20 с / 100 мс / 8.5 дБм), яркость и громкость клика на середине (3/5).
+- Исправления: таймер с пресетом 00:00, включение цели при значении 0, ограничение шага сигнала 255, выключение радио при сбросе настроек.
 
 ## Build
 Use PlatformIO with the existing environment. Recommended sequence:

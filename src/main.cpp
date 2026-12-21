@@ -9,6 +9,7 @@
 #include "MenuCore.h"
 #include "Battery.h"
 #include "Net.h"
+#include "KeepAlive.h"
 #include "MenuRender.h"
 
 Memory memory;
@@ -20,6 +21,7 @@ MenuCore menu;
 BatteryMonitor battery;
 AppState app;
 Net net;
+KeepAlive keepAlive;
 
 static uint32_t lastActivity = 0;
 static uint32_t timerLastTick = 0;
@@ -51,6 +53,16 @@ static const char* settingText(Setting s) {
     case Setting::Web:          return txt(app.settings.language, Txt::SET_WEB);
     case Setting::WiFi:         return txt(app.settings.language, Txt::SET_WIFI);
     case Setting::Cyclic:       return txt(app.settings.language, Txt::SET_CYCLIC);
+    case Setting::Updates:
+      return txt(app.settings.language,
+                 menu.settingContext == SettingContext::UpdateInterval ? Txt::UPD_INTERVAL : Txt::UPD_AUTO);
+    case Setting::Power:
+      switch (menu.settingContext) {
+        case SettingContext::KeepAlivePeriod:   return txt(app.settings.language, Txt::KA_PERIOD);
+        case SettingContext::KeepAliveDuration: return txt(app.settings.language, Txt::KA_DURATION);
+        case SettingContext::KeepAlivePower:    return txt(app.settings.language, Txt::KA_POWER);
+        default:                                return txt(app.settings.language, Txt::KA_TITLE);
+      }
     case Setting::FactoryReset: return txt(app.settings.language, Txt::SET_FACTORY_RESET);
     case Setting::About:        return txt(app.settings.language, Txt::SET_ABOUT);
   }
@@ -70,15 +82,37 @@ static const char* settingSubmenu(Setting s) {
     case Setting::Cyclic:
     case Setting::Web:
     case Setting::WiFi:
+    case Setting::Updates:
     case Setting::About:
       return txt(app.settings.language, Txt::SYSTEM_TITLE);
+    case Setting::Power:
+      return txt(app.settings.language, Txt::POWER_TITLE);
     default:
       return nullptr;
   }
 }
 
 static void returnFromSetting() {
+  const SettingContext ctx = menu.settingContext;
   menu.settingContext = SettingContext::None;
+
+  // Автообновления / Периодичность: возврат в подменю «Обновления».
+  if (menu.settingOrigin == Setting::Updates) {
+    menu.screen = Screen::UpdateMenu;
+    menu.updateIndex = (ctx == SettingContext::UpdateInterval) ? 2 : 1;
+    menu.touch();
+    return;
+  }
+  // Настройки keep-alive: возврат в подменю «Питание».
+  if (menu.settingOrigin == Setting::Power) {
+    menu.screen = Screen::PowerMenu;
+    if (ctx == SettingContext::KeepAlivePeriod) menu.powerIndex = 1;
+    else if (ctx == SettingContext::KeepAliveDuration) menu.powerIndex = 2;
+    else if (ctx == SettingContext::KeepAlivePower) menu.powerIndex = 3;
+    else menu.powerIndex = 0;
+    menu.touch();
+    return;
+  }
 
   uint8_t idx = 0;
   Screen parent = Screen::SettingsList;
@@ -215,6 +249,11 @@ static void buildBreadcrumb() {
       appendBreadcrumb(txt(lang, Txt::UPDATES_TITLE));
       break;
 
+    case Screen::PowerMenu:
+      appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
+      appendBreadcrumb(txt(lang, Txt::POWER_TITLE));
+      break;
+
     case Screen::AlertMenu:
       appendBreadcrumb(txt(lang, Txt::ALERT_TITLE));
       break;
@@ -259,7 +298,12 @@ static void resetTimer() {
 
 static void updateTimer() {
   if (!app.settings.timerEnabled) return;
-  if (timerRemainingSec == 0) return;
+  if (timerRemainingSec == 0) {
+    // Пресет 00:00 — таймер не может идти, сразу выключаем (как по достижении нуля).
+    app.settings.timerEnabled = false;
+    saveSoon();
+    return;
+  }
 
   const uint32_t now = millis();
   const uint32_t elapsed = (now - timerLastTick) / 1000UL;
@@ -391,7 +435,8 @@ static void finishNumberEdit(bool save) {
       break;
 
     case EditContext::AlertStep:
-      app.settings.alertStep = (uint8_t)constrain(menu.editorValue, 0L, 999L);
+      // alertStep хранится в uint8_t, поэтому максимум 255 (раньше 256..999 молча обрезались).
+      app.settings.alertStep = (uint8_t)constrain(menu.editorValue, 0L, 255L);
       if (app.settings.alertStep > 0) app.settings.alertStepPreset = app.settings.alertStep;
       saveSoon();
       menu.screen = Screen::AlertMenu;
@@ -454,7 +499,10 @@ static void finishTimeEdit(bool save) {
   if (save) {
     app.settings.timerPresetSec =
       (uint32_t)menu.timeHour * 3600UL + (uint32_t)menu.timeMinute * 60UL;
-    if (app.settings.timerEnabled) resetTimer();
+    if (app.settings.timerEnabled) {
+      resetTimer();
+      if (app.settings.timerPresetSec == 0) app.settings.timerEnabled = false; // 00:00 не запускаем
+    }
     saveSoon();
     acceptedAction();
   } else {
@@ -590,11 +638,48 @@ static void applySetting() {
     case Setting::Cyclic:
       app.settings.cyclic = menu.settingTemp != 0;
       break;
+    case Setting::Updates:
+      if (menu.settingContext == SettingContext::AutoUpdate) {
+        app.settings.autoUpdate = menu.settingTemp != 0;
+        net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+      } else if (menu.settingContext == SettingContext::UpdateInterval) {
+        const int idx = constrain(menu.settingTemp, 0, (int)UPDATE_INTERVALS_COUNT - 1);
+        app.settings.updateIntervalMin = UPDATE_INTERVALS_MIN[idx];
+      }
+      break;
+    case Setting::Power:
+      switch (menu.settingContext) {
+        case SettingContext::KeepAlive:
+          app.settings.keepAlive = menu.settingTemp != 0;
+          break;
+        case SettingContext::KeepAlivePeriod:
+          app.settings.keepAlivePeriodSec = KA_PERIODS_SEC[constrain(menu.settingTemp, 0, (int)KA_PERIODS_COUNT - 1)];
+          break;
+        case SettingContext::KeepAliveDuration:
+          app.settings.keepAliveDurationMs = KA_DURATIONS_MS[constrain(menu.settingTemp, 0, (int)KA_DURATIONS_COUNT - 1)];
+          break;
+        case SettingContext::KeepAlivePower:
+          app.settings.keepAlivePowerIdx = constrain(menu.settingTemp, 0, (int)KA_POWERS_COUNT - 1);
+          break;
+        default:
+          break;
+      }
+      break;
     default:
       break;
   }
   saveSoon();
   acceptedAction();
+}
+
+static void showOtaResult(Net::OtaResult res) {
+  Txt msg = Txt::MSG_NO_UPDATE;
+  if (res == Net::OtaResult::NoInternet) msg = Txt::MSG_NO_INTERNET;
+  else if (res == Net::OtaResult::Error) msg = Txt::WEB_UPDATE_ERROR;
+  snprintf(menu.msgLine1, sizeof(menu.msgLine1), "%s", txt(app.settings.language, msg));
+  menu.msgLine2[0] = 0;
+  menu.screen = Screen::Message;
+  menu.touch();
 }
 
 // ---------- Display helpers ----------
@@ -652,6 +737,9 @@ void loop() {
   net.update();
   updateTimer();
 
+  // Keep-alive: неблокирующие импульсы ESP-NOW, только пока основное радио свободно.
+  keepAlive.update(app.settings, net.state() == Net::State::Off);
+
   if (hall.update()) {
     countRow();
     activity();
@@ -677,11 +765,30 @@ void loop() {
   const bool up = ev == ButtonEvent::Up || ev == ButtonEvent::UpRepeat;
   const bool down = ev == ButtonEvent::Down || ev == ButtonEvent::DownRepeat;
 
+  // Ручная проверка обновления и загрузка прошивки: экран OTA, кнопки игнорируются.
+  if (net.otaUiActive()) {
+    menu.touch();
+    lastActivity = millis();
+    const char* status = (net.otaPhase() == OtaPhase::Downloading)
+      ? txt(app.settings.language, Txt::OTA_UPDATING)
+      : txt(app.settings.language, Txt::OTA_CHECKING);
+    display.otaScreen(status, net.otaPercent());
+    return;
+  }
+  {
+    const Net::OtaResult res = net.takeResult();
+    if (res != Net::OtaResult::None) showOtaResult(res);
+  }
+
   buildBreadcrumb();
 
   if (menu.screen != Screen::Main &&
-      (uint32_t)(millis() - menu.lastInput) > MENU_IDLE_MS)
+      (uint32_t)(millis() - menu.lastInput) > MENU_IDLE_MS) {
+    const bool wasWifiScreen = menu.screen == Screen::WiFiScreen;
     menu.close();
+    // Уход с экрана WI-FI по бездействию тоже возвращает радио к настройкам.
+    if (wasWifiScreen) net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+  }
 
   // ---------- MAIN ----------
   if (menu.screen == Screen::Main) {
@@ -805,11 +912,19 @@ void loop() {
           menu.screen = Screen::SettingsList; break;
         case 5:
           menu.alertIndex = 0; menu.screen = Screen::AlertMenu; break;
-        case 6:
-          app.settings.wifiEnabled = !app.settings.wifiEnabled;
+        case 6: {
+          // Быстрый тумблер «Wi-Fi»: выключение гасит радио полностью (включая веб-сайт).
+          const bool radioOn = app.settings.wifiEnabled || app.settings.webEnabled;
+          if (radioOn) {
+            app.settings.wifiEnabled = false;
+            app.settings.webEnabled = false;
+          } else {
+            app.settings.wifiEnabled = true;
+          }
           net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
           saveSoon(); acceptedAction();
           break;
+        }
       }
       menu.touch();
     }
@@ -829,9 +944,16 @@ void loop() {
       menu.screen = Screen::RootCarousel; menu.rootIndex = 1; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       if (menu.timerIndex == 0) {
-        app.settings.timerEnabled = !app.settings.timerEnabled;
-        if (app.settings.timerEnabled) resetTimer();
-        saveSoon(); acceptedAction();
+        if (app.settings.timerEnabled) {
+          app.settings.timerEnabled = false;
+          saveSoon(); acceptedAction();
+        } else if (app.settings.timerPresetSec == 0) {
+          sound.error(); // пресет 00:00 — запускать нечего
+        } else {
+          app.settings.timerEnabled = true;
+          resetTimer();
+          saveSoon(); acceptedAction();
+        }
       } else {
         beginTimeEdit();
       }
@@ -853,9 +975,13 @@ void loop() {
       menu.screen = Screen::RootCarousel; menu.rootIndex = 2; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       if (menu.targetIndex == 0) {
-        app.settings.targetEnabled = !app.settings.targetEnabled;
-        targetFinishedBeeped = false;
-        saveSoon(); acceptedAction();
+        if (!app.settings.targetEnabled && app.settings.target == 0) {
+          sound.error(); // цель 0 включать нечего — сначала задайте значение
+        } else {
+          app.settings.targetEnabled = !app.settings.targetEnabled;
+          targetFinishedBeeped = false;
+          saveSoon(); acceptedAction();
+        }
       } else if (menu.targetIndex == 1) {
         beginNumberEdit(EditContext::Target, app.settings.target, 5);
       } else {
@@ -978,11 +1104,47 @@ void loop() {
         case 1: menu.soundIndex = 0; menu.screen = Screen::SoundMenu; break;
         case 2: menu.systemIndex = 0; menu.screen = Screen::SystemMenu; break;
         case 3: beginSetting(Setting::SensorLock); break;
-        case 4: beginSetting(Setting::FactoryReset); break;
+        case 4: menu.powerIndex = 0; menu.screen = Screen::PowerMenu; break;
+        case 5: beginSetting(Setting::FactoryReset); break;
       }
       menu.touch();
     }
     showSettings();
+    return;
+  }
+
+  if (menu.screen == Screen::PowerMenu) {
+    if (up) {
+      menu.powerIndex = moveIn(menu.powerIndex, -1, POWER_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (down) {
+      menu.powerIndex = moveIn(menu.powerIndex, +1, POWER_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::SettingsList; menu.settingsIndex = 4; menu.touch();
+    } else if (ev == ButtonEvent::Ok) {
+      menu.settingOrigin = Setting::Power;
+      if (menu.powerIndex == 0) {
+        menu.settingContext = SettingContext::KeepAlive;
+        menu.settingTemp = app.settings.keepAlive ? 1 : 0;
+      } else if (menu.powerIndex == 1) {
+        menu.settingContext = SettingContext::KeepAlivePeriod;
+        menu.settingTemp = 0;
+        for (uint8_t i = 0; i < KA_PERIODS_COUNT; ++i)
+          if (KA_PERIODS_SEC[i] == app.settings.keepAlivePeriodSec) { menu.settingTemp = i; break; }
+      } else if (menu.powerIndex == 2) {
+        menu.settingContext = SettingContext::KeepAliveDuration;
+        menu.settingTemp = 0;
+        for (uint8_t i = 0; i < KA_DURATIONS_COUNT; ++i)
+          if (KA_DURATIONS_MS[i] == app.settings.keepAliveDurationMs) { menu.settingTemp = i; break; }
+      } else {
+        menu.settingContext = SettingContext::KeepAlivePower;
+        menu.settingTemp = constrain((int)app.settings.keepAlivePowerIdx, 0, (int)KA_POWERS_COUNT - 1);
+      }
+      menu.screen = Screen::SettingBool;
+      menu.touch();
+    }
+    showPowerMenu();
     return;
   }
 
@@ -1019,14 +1181,21 @@ void loop() {
   }
 
   if (menu.screen == Screen::SettingBool) {
-    const uint8_t maxChoice =
-      menu.settingContext == SettingContext::MainDisplay ? 1 :
-      menu.settingContext == SettingContext::Extra ? 2 : 1;
+    int maxChoice = 1;
+    bool multiChoice = true;
+    switch (menu.settingContext) {
+      case SettingContext::MainDisplay:       maxChoice = 1; break;
+      case SettingContext::Extra:             maxChoice = 2; break;
+      case SettingContext::UpdateInterval:    maxChoice = UPDATE_INTERVALS_COUNT - 1; break;
+      case SettingContext::KeepAlivePeriod:   maxChoice = KA_PERIODS_COUNT - 1; break;
+      case SettingContext::KeepAliveDuration: maxChoice = KA_DURATIONS_COUNT - 1; break;
+      case SettingContext::KeepAlivePower:    maxChoice = KA_POWERS_COUNT - 1; break;
+      default: multiChoice = false; break;
+    }
     if (up || down) {
-      if (menu.settingContext == SettingContext::MainDisplay ||
-          menu.settingContext == SettingContext::Extra) {
+      if (multiChoice) {
         menu.settingTemp += up ? -1 : 1;
-        menu.settingTemp = constrain(menu.settingTemp, 0, (int)maxChoice);
+        menu.settingTemp = constrain(menu.settingTemp, 0, maxChoice);
       } else if (menu.settingContext == SettingContext::Language) {
         menu.settingTemp = up ? 0 : 1;
       } else {
@@ -1175,7 +1344,7 @@ void loop() {
       if (menu.confirmType == 0) {
         menu.screen = Screen::RootCarousel; menu.rootIndex = 0;
       } else if (menu.confirmType == 1) {
-        menu.screen = Screen::SettingsList; menu.settingsIndex = 4;
+        menu.screen = Screen::SettingsList; menu.settingsIndex = 5;
       } else {
         menu.screen = Screen::SlotActions;
       }
@@ -1185,20 +1354,25 @@ void loop() {
         if (menu.confirmType == 0) {
           app.rows = 0; targetFinishedBeeped = false; saveSoon(); acceptedAction(); menu.screen = Screen::Main;
         } else if (menu.confirmType == 1) {
-          memory.factoryReset(app);
+          // Полный сброс: настройки, счётчик, слоты, цель, таймер + Wi-Fi-данные и URL обновлений.
+          memory.factoryReset(app);   // NVS "knitcnt": значения по умолчанию
+          net.factoryReset();         // NVS "netcfg": SSID/пароль/URL обновлений
           display.setBrightness(app.settings.brightness);
           hall.setLockMs(app.settings.sensorLockMs);
           sound.setMute(app.settings.mute);
           sound.setSaveEnabled(app.settings.saveSound);
           sound.setSensorEnabled(app.settings.sensorSound);
           resetTimer();
+          targetFinishedBeeped = false;
+          // После сброса Wi-Fi/сайт/автообновление выключены — гасим радио и отменяем сессии.
+          net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
           menu.screen = Screen::Main;
         } else {
           app.slots[menu.slotIndex] = 0; app.slotValid[menu.slotIndex] = false; saveSoon(); acceptedAction(); menu.screen = Screen::SlotActions;
         }
       } else {
         if (menu.confirmType == 0) { menu.screen = Screen::RootCarousel; menu.rootIndex = 0; }
-        else if (menu.confirmType == 1) { menu.screen = Screen::SettingsList; menu.settingsIndex = 4; }
+        else if (menu.confirmType == 1) { menu.screen = Screen::SettingsList; menu.settingsIndex = 5; }
         else menu.screen = Screen::SlotActions;
       }
       menu.touch();
@@ -1226,26 +1400,22 @@ void loop() {
       menu.screen = Screen::SystemMenu; menu.systemIndex = 5; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       if (menu.updateIndex == 0) {
-        if (net.connected()) {
-          net.checkNow();
-        } else {
-          snprintf(menu.msgLine1, sizeof(menu.msgLine1), "%s", txt(app.settings.language, Txt::MSG_NO_INTERNET));
-          menu.msgLine2[0] = 0;
-          menu.screen = Screen::Message;
-        }
+        net.startCheck();
+        const Net::OtaResult res = net.takeResult();
+        if (res != Net::OtaResult::None) showOtaResult(res);
       } else if (menu.updateIndex == 1) {
-        app.settings.autoUpdate = !app.settings.autoUpdate;
-        net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
-        saveSoon(); acceptedAction();
+        menu.settingOrigin = Setting::Updates;
+        menu.settingContext = SettingContext::AutoUpdate;
+        menu.settingTemp = app.settings.autoUpdate ? 1 : 0;
+        menu.screen = Screen::SettingBool;
       } else {
-        uint32_t cur = app.settings.updateIntervalMin;
-        int idx = -1;
-        for (int i = 0; i < UPDATE_INTERVALS_COUNT; ++i)
-          if ((uint32_t)UPDATE_INTERVALS_MIN[i] == cur) { idx = i; break; }
-        if (idx < 0) idx = 0;
-        idx = (idx + 1) % UPDATE_INTERVALS_COUNT;
-        app.settings.updateIntervalMin = UPDATE_INTERVALS_MIN[idx];
-        saveSoon(); acceptedAction();
+        menu.settingOrigin = Setting::Updates;
+        menu.settingContext = SettingContext::UpdateInterval;
+        int idx = 0;
+        for (uint8_t i = 0; i < UPDATE_INTERVALS_COUNT; ++i)
+          if (UPDATE_INTERVALS_MIN[i] == app.settings.updateIntervalMin) { idx = i; break; }
+        menu.settingTemp = idx;
+        menu.screen = Screen::SettingBool;
       }
       menu.touch();
     }
@@ -1263,7 +1433,10 @@ void loop() {
 
   if (menu.screen == Screen::WiFiScreen) {
     if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::SystemMenu; menu.systemIndex = 4; menu.touch();
+      menu.screen = Screen::SystemMenu; menu.systemIndex = 4;
+      // Выход с экрана WI-FI возвращает радио к состоянию по настройкам.
+      net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+      menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       // Короткое OK — своя точка доступа для ввода логина/пароля.
       net.startAp();

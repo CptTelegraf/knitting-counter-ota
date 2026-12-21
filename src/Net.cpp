@@ -1,6 +1,7 @@
 #include "Net.h"
 #include "Texts.h"
 #include "DisplayCore.h"
+#include "KeepAlive.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -12,6 +13,7 @@
 #include <time.h>
 
 extern DisplayCore display;
+extern KeepAlive keepAlive;
 
 static WebServer server(80);
 static DNSServer dnsServer;
@@ -95,7 +97,21 @@ void Net::begin() {
   });
 }
 
+void Net::factoryReset() {
+  prefs.begin("netcfg", false);
+  prefs.clear();
+  prefs.end();
+  ssid_ = "";
+  pass_ = "";
+  versionUrl_ = OTA_VERSION_URL;
+  updateUrl_ = OTA_FIRMWARE_URL;
+  timeSynced_ = false;
+  syncTime_[0] = 0;
+  lastCheck_ = millis();
+}
+
 void Net::wifiOn() {
+  keepAlive.cancel(); // если шёл keep-alive импульс — освобождаем радио
   if (wifiInit_) return;
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(WIFI_PS_MIN_MODEM);
@@ -118,6 +134,7 @@ void Net::beginConnect() {
 }
 
 void Net::startAp() {
+  tempSession_ = false;
   wifiOn();
   stopServer();
   WiFi.mode(WIFI_AP);
@@ -134,6 +151,7 @@ void Net::startAp() {
 
 void Net::connectSaved() {
   if (ssid_.length() == 0) return;
+  tempSession_ = false;
   wifiOn();
   beginConnect();
 }
@@ -157,6 +175,12 @@ void Net::stopServer() {
 
 void Net::shutdown() {
   stopServer();
+  if (otaPhase_ == OtaPhase::Searching || otaPhase_ == OtaPhase::Downloading) {
+    if (otaPhase_ == OtaPhase::Downloading) Update.abort();
+    cleanupOta();
+    if (manualCheck_) { result_ = OtaResult::Error; manualCheck_ = false; }
+  }
+  tempSession_ = false;
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);   // battery is on ADC1 (GPIO0), unaffected by Wi-Fi
   mode_ = State::Off;
@@ -166,12 +190,34 @@ void Net::shutdown() {
 void Net::apply(bool wifi, bool web) {
   wifiOn_ = wifi;
   webOn_ = web;
+  const bool prevAuto = autoUpdOn_;
   autoUpdOn_ = (app_ != nullptr) ? app_->settings.autoUpdate : false;
-  if (!wifiOn_ && !webOn_ && !autoUpdOn_) { shutdown(); return; }
+  if (autoUpdOn_ && !prevAuto && app_ != nullptr) {
+    // Первая автоматическая проверка — примерно через 30 с после включения автообновления.
+    const uint32_t intervalMs = (uint32_t)app_->settings.updateIntervalMin * 60000UL;
+    lastCheck_ = millis() - (intervalMs > 30000UL ? intervalMs - 30000UL : 0UL);
+  }
+
+  if (!wifiOn_ && !webOn_) {
+    // Постоянное радио не нужно. Временная сессия автообновления (или ручной проверки)
+    // доработает сама и выключит Wi-Fi в finishCheck()/shutdown().
+    if (tempSession_ && !autoUpdOn_ && !manualCheck_) { shutdown(); return; } // автообновление выключили
+    if (tempSession_ && (mode_ == State::Connecting || mode_ == State::Connected)) return;
+    if (mode_ != State::Off) shutdown();
+    return;
+  }
+
   if (mode_ == State::Connected) {
     // Уже подключены — только включаем/выключаем веб-сервер по требованию.
+    const bool wasTemp = tempSession_;
+    tempSession_ = false; // временная сессия становится постоянной
     if (webOn_ && !serverRunning_) { server.begin(); serverRunning_ = true; }
     else if (!webOn_ && serverRunning_) { stopServer(); }
+    if (wasTemp) configTime(TIME_GMT_OFFSET_SEC, TIME_DST_OFFSET_SEC, "pool.ntp.org", "time.nist.gov");
+    return;
+  }
+  if (mode_ == State::Connecting) {
+    if (tempSession_) tempSession_ = false; // постоянный Wi-Fi запрошен во время подключения
     return;
   }
   wifiOn();
@@ -182,37 +228,45 @@ void Net::apply(bool wifi, bool web) {
 void Net::update() {
   switch (mode_) {
     case State::Connecting:
-      if (WiFi.status() == WL_CONNECTED) startServices();
-      else if ((uint32_t)(millis() - connectStart_) >= 15000UL) {
+      if (WiFi.status() == WL_CONNECTED) {
+        if (tempSession_) mode_ = State::Connected; // сессия только для проверки: без сервера и NTP
+        else startServices();
+      } else if ((uint32_t)(millis() - connectStart_) >= 15000UL) {
         Serial.println("[NET] Connect timeout.");
-        stopServer();
-        WiFi.disconnect();
-        mode_ = State::Off;
+        if (manualCheck_) { result_ = OtaResult::NoInternet; manualCheck_ = false; }
+        shutdown();
       }
       break;
     case State::Connected:
-      server.handleClient();
-      ArduinoOTA.handle();
-      otaPoll();
-      if (!timeSynced_ && (uint32_t)(millis() - lastTimeSyncTry_) >= 5000) {
-        lastTimeSyncTry_ = millis();
-        struct tm t;
-        if (getLocalTime(&t, 0)) {
-          snprintf(syncTime_, sizeof(syncTime_), "%02d.%02d.%04d %02d:%02d",
-                   t.tm_mday, t.tm_mon + 1, t.tm_year + 1900, t.tm_hour, t.tm_min);
-          timeSynced_ = true;
+      if (!tempSession_) {
+        server.handleClient();
+        ArduinoOTA.handle();
+        if (!timeSynced_ && (uint32_t)(millis() - lastTimeSyncTry_) >= 5000) {
+          lastTimeSyncTry_ = millis();
+          struct tm t;
+          if (getLocalTime(&t, 0)) {
+            snprintf(syncTime_, sizeof(syncTime_), "%02d.%02d.%04d %02d:%02d",
+                     t.tm_mday, t.tm_mon + 1, t.tm_year + 1900, t.tm_hour, t.tm_min);
+            timeSynced_ = true;
+          }
         }
       }
+      otaPoll();
       break;
     case State::Ap:
       dnsServer.processNextRequest();
       server.handleClient();
       if ((uint32_t)(millis() - apStart_) >= 180000UL) {
-        Serial.println("[NET] AP timeout.");
-        shutdown();
+        if (wifiOn_ || webOn_) {
+          apStart_ = millis(); // постоянный Wi-Fi/сайт без сохранённой сети — точка доступа остаётся
+        } else {
+          Serial.println("[NET] AP timeout.");
+          shutdown();
+        }
       }
       break;
     default:
+      maybeAutoCheck();
       break;
   }
 }
@@ -252,7 +306,7 @@ void Net::handleSave() {
   delay(300);
 
   if (ssid_.length() == 0) startAp();
-  else if (wifiOn_ || webOn_) beginConnect();
+  else if (wifiOn_ || webOn_ || mode_ == State::Ap) { tempSession_ = false; beginConnect(); }
   else shutdown();
 }
 
@@ -448,7 +502,7 @@ static void settingsFields(String& h, Language lang, const Settings& st) {
   fieldChk(h, txt(lang, Txt::SOUND_SENSOR), "sensorsound", st.sensorSound);
 
   fieldNum(h, txt(lang, Txt::SOUND_CLICK_VOLUME), "click", st.clickLevel, 1, 5);
-  fieldNum(h, txt(lang, Txt::ALERT_TITLE), "alertstep", st.alertStep, 0, 999);
+  fieldNum(h, txt(lang, Txt::ALERT_TITLE), "alertstep", st.alertStep, 0, 255);
 
   fieldChk(h, txt(lang, Txt::TIMER_TITLE), "timeren", st.timerEnabled);
   fieldNum(h, txt(lang, Txt::TIMER_SET_TIME), "timermin", (long)(st.timerPresetSec / 60UL), 0, (long)MAX_TIMER_MINUTES);
@@ -482,7 +536,7 @@ static void parseSettingsFields(Settings& st) {
   st.sensorSound = server.hasArg("sensorsound");
   if (server.hasArg("click")) st.clickLevel = (uint8_t)constrain(server.arg("click").toInt(), 1L, 5L);
   if (server.hasArg("alertstep")) {
-    st.alertStep = (uint8_t)constrain(server.arg("alertstep").toInt(), 0L, 999L);
+    st.alertStep = (uint8_t)constrain(server.arg("alertstep").toInt(), 0L, 255L);
     if (st.alertStep > 0) st.alertStepPreset = st.alertStep;
   }
   st.timerEnabled = server.hasArg("timeren");
@@ -492,8 +546,8 @@ static void parseSettingsFields(Settings& st) {
   st.wifiEnabled = server.hasArg("wifi");
   st.webEnabled = server.hasArg("web");
   st.cyclic = server.hasArg("cyclic");
-  st.targetEnabled = server.hasArg("targeten");
   if (server.hasArg("target")) st.target = (int32_t)constrain(server.arg("target").toInt(), 0L, (long)MAX_TARGET);
+  st.targetEnabled = server.hasArg("targeten") && st.target > 0;
 }
 
 void Net::bind(AppState* app) { app_ = app; }
@@ -591,29 +645,110 @@ void Net::otaPoll() {
   }
 
   if (otaPhase_ == OtaPhase::Searching) {
-    otaPhase_ = OtaPhase::Idle;
-    if (versionUrl_.length() > 0 && checkVersion(versionUrl_) > 0) {
+    const int r = (versionUrl_.length() > 0) ? checkVersion(versionUrl_) : -1;
+    if (r > 0) {
       Serial.println("[OTA] New firmware available, downloading...");
       startDownload();
+      if (otaPhase_ == OtaPhase::Idle) finishCheck(false); // не удалось начать загрузку
+    } else {
+      Serial.printf("[OTA] Check result: %d\n", r);
+      finishCheck(r == 0);
     }
     return;
   }
 
   if (otaPhase_ == OtaPhase::Idle) {
-    uint32_t intervalMs = (uint32_t)appState_.settings.updateIntervalMin * 60000UL;
-    if (!otaBusy_ && autoUpdOn_ && versionUrl_.length() > 0 &&
-        (uint32_t)(millis() - lastCheck_) >= intervalMs) {
+    if (otaBusy_) return;
+    if (tempSession_) {
+      // Сессия только для проверки: стартуем сразу, если результат ещё кому-то нужен.
+      if (autoUpdOn_ || manualCheck_) {
+        lastCheck_ = millis();
+        otaPhase_ = OtaPhase::Searching;
+      } else {
+        finishCheck(false);
+      }
+      return;
+    }
+    if (manualCheck_) {
+      lastCheck_ = millis();
+      otaPhase_ = OtaPhase::Searching;
+      return;
+    }
+    if (!autoUpdOn_ || versionUrl_.length() == 0) return;
+    const uint32_t intervalMs = (uint32_t)appState_.settings.updateIntervalMin * 60000UL;
+    if ((uint32_t)(millis() - lastCheck_) >= intervalMs) {
       lastCheck_ = millis();
       otaPhase_ = OtaPhase::Searching;
     }
   }
 }
 
-void Net::checkNow() {
-  if (otaPhase_ == OtaPhase::Idle && versionUrl_.length() > 0) {
+void Net::finishCheck(bool upToDate) {
+  otaPhase_ = OtaPhase::Idle;
+  if (manualCheck_) {
+    result_ = upToDate ? OtaResult::UpToDate : OtaResult::Error;
+    manualCheck_ = false;
+  }
+  if (tempSession_) {
+    // Радио поднималось только на время проверки.
+    tempSession_ = false;
+    if (!wifiOn_ && !webOn_) shutdown();
+  }
+}
+
+void Net::maybeAutoCheck() {
+  if (!autoUpdOn_ || wifiOn_ || webOn_) return;
+  if (keepAlive.busy()) return; // не отбираем радио у keep-alive импульса
+  if (otaBusy_ || manualCheck_ || otaPhase_ != OtaPhase::Idle) return;
+  if (versionUrl_.length() == 0) return;
+  const uint32_t intervalMs = (uint32_t)appState_.settings.updateIntervalMin * 60000UL;
+  if ((uint32_t)(millis() - lastCheck_) < intervalMs) return;
+  lastCheck_ = millis();
+  if (ssid_.length() == 0) return; // нет сохранённой сети — проверять не через что
+  Serial.println("[OTA] Auto check: raising Wi-Fi temporarily");
+  tempSession_ = true;
+  wifiOn();
+  beginConnect();
+}
+
+void Net::startCheck() {
+  if (versionUrl_.length() == 0) { result_ = OtaResult::Error; return; }
+  if (manualCheck_) return;
+  if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; return; } // уже идёт автопроверка
+  if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return;
+  manualCheck_ = true;
+  if (mode_ == State::Connected) {
     lastCheck_ = millis();
     otaPhase_ = OtaPhase::Searching;
+    return;
   }
+  if (mode_ == State::Connecting) return; // проверим сразу после подключения
+  if (mode_ == State::Ap || ssid_.length() == 0) {
+    manualCheck_ = false;
+    result_ = OtaResult::NoInternet;
+    return;
+  }
+  // Радио выключено — поднимаем его только на время проверки.
+  tempSession_ = true;
+  wifiOn();
+  beginConnect();
+}
+
+Net::OtaResult Net::takeResult() {
+  const OtaResult r = result_;
+  result_ = OtaResult::None;
+  return r;
+}
+
+bool Net::otaUiActive() const {
+  if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return true;
+  return manualCheck_ && (otaPhase_ == OtaPhase::Searching || mode_ == State::Connecting);
+}
+
+int Net::otaPercent() const {
+  if (otaPhase_ != OtaPhase::Downloading || otaLen_ <= 0) return -1;
+  const long p = (long)((uint64_t)otaWritten_ * 100ULL / (uint64_t)otaLen_);
+  return (int)constrain(p, 0L, 100L);
 }
 
 void Net::startDownload() {
@@ -651,7 +786,7 @@ void Net::finishDownload() {
     ESP.restart();
   } else {
     Serial.println("[OTA] download failed");
-    otaPhase_ = OtaPhase::Idle;
+    finishCheck(false);
   }
 }
 

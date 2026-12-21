@@ -22,6 +22,7 @@ public:
   uint8_t soundIndex = 0;
   uint8_t alertIndex = 0;
   uint8_t updateIndex = 0;
+  uint8_t powerIndex = 0;
 
   char msgLine1[40] = {0};
   char msgLine2[40] = {0};
@@ -47,5 +48,5 @@ public:
 
   uint32_t lastInput = 0;
   uint32_t actionSavedUntil = 0;
-  char breadcrumb[64] = {0};
+  char breadcrumb[128] = {0};
 };

@@ -7,8 +7,10 @@
 class Net {
 public:
   enum class State : uint8_t { Off, Connecting, Connected, Ap };
+  enum class OtaResult : uint8_t { None, UpToDate, NoInternet, Error };
 
   void begin();
+  void factoryReset();       // очистить сохранённые SSID/пароль и URL обновлений (NVS "netcfg")
   void apply(bool wifi, bool web); // non-blocking: start connect/AP or shutdown
   void update();             // non-blocking state machine (call from loop)
   void startAp();            // enter AP config mode
@@ -26,7 +28,10 @@ public:
   void setSaveHandler(void (*fn)());   // apply side effects + save after web change
 
   OtaPhase otaPhase() const { return otaPhase_; }
-  void checkNow();                       // ручная проверка обновления
+  void startCheck();                     // ручная проверка (при необходимости временно поднимает Wi-Fi)
+  OtaResult takeResult();                // забрать результат ручной проверки для показа
+  bool otaUiActive() const;              // показывать экран OTA и игнорировать кнопки
+  int otaPercent() const;                // -1, если прогресс неизвестен
   bool updateFromUrl(const String& url); // download+flash firmware from URL
   const char* syncTime() const { return syncTime_; }
   String updateUrl() const { return updateUrl_; }
@@ -36,6 +41,9 @@ private:
   bool wifiOn_ = false;
   bool webOn_ = false;
   bool autoUpdOn_ = false;
+  bool tempSession_ = false;             // радио поднято только для проверки обновления
+  bool manualCheck_ = false;             // проверка запущена пользователем (экран OTA + результат)
+  OtaResult result_ = OtaResult::None;
   bool otaBusy_ = false;
   State mode_ = State::Off;
   uint32_t connectStart_ = 0;
@@ -73,6 +81,8 @@ private:
   void stopServer();
   void shutdown();
   void wifiOn();
+  void finishCheck(bool upToDate);
+  void maybeAutoCheck();
   void handleRoot();
   void handleSave();
   void handleSaveSettings();

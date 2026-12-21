@@ -56,12 +56,12 @@ constexpr uint32_t MAX_TIMER_SEC = MAX_TIMER_MINUTES * 60UL;
 constexpr uint8_t DEF_START_DIGITS = 3;
 constexpr uint8_t DEF_SLEEP_MIN = 0;
 constexpr uint16_t DEF_SENSOR_LOCK_MS = 1000;
-constexpr uint8_t DEF_BRIGHTNESS = 5;
+constexpr uint8_t DEF_BRIGHTNESS = 3; // средняя яркость (1..5)
 constexpr bool DEF_CONFIRM = true;
 constexpr bool DEF_MUTE = false;
 constexpr bool DEF_SAVE_SOUND = true;
 constexpr bool DEF_SENSOR_SOUND = true;
-constexpr uint8_t DEF_CLICK_LEVEL = 2;
+constexpr uint8_t DEF_CLICK_LEVEL = 3; // средняя громкость клика (1..5)
 constexpr uint8_t DEF_ALERT_STEP = 0;
 constexpr bool DEF_TIMER_ENABLED = false;
 constexpr uint32_t DEF_TIMER_PRESET_SEC = 30UL * 60UL;
@@ -71,6 +71,21 @@ constexpr bool DEF_WIFI_ENABLED = false;
 constexpr bool DEF_CYCLIC = false;
 constexpr bool DEF_AUTO_UPDATE = false;
 constexpr uint32_t DEF_UPDATE_INTERVAL_MIN = 360; // 6 часов
+
+// ---------- Keep-alive (короткие импульсы тока через ESP-NOW) ----------
+// По умолчанию включён с минимальными параметрами, проверенными на плате питания:
+// период 20 с, длительность 100 мс, мощность 8.5 дБм.
+constexpr bool DEF_KEEPALIVE = true;
+constexpr uint8_t KA_PERIODS_SEC[] = { 5, 10, 20, 30 };
+constexpr uint8_t KA_PERIODS_COUNT = 4;
+constexpr uint16_t KA_DURATIONS_MS[] = { 100, 200, 300, 400, 500, 750, 1000 };
+constexpr uint8_t KA_DURATIONS_COUNT = 7;
+// Мощность TX в десятых долях дБм: 8.5, 11, 13, 15, 17, 19.5.
+constexpr uint16_t KA_POWERS_X10[] = { 85, 110, 130, 150, 170, 195 };
+constexpr uint8_t KA_POWERS_COUNT = 6;
+constexpr uint8_t DEF_KA_PERIOD_SEC = 20;
+constexpr uint16_t DEF_KA_DURATION_MS = 100;
+constexpr uint8_t DEF_KA_POWER_IDX = 0; // 8.5 дБм
 
 // ---------- Wi-Fi / OTA ----------
 constexpr const char* WIFI_AP_NAME = "Knitting-Counter-Setup";
@@ -88,10 +103,10 @@ constexpr long TIME_GMT_OFFSET_SEC = 3 * 3600; // UTC+3 (Москва)
 constexpr int  TIME_DST_OFFSET_SEC = 0;
 
 // ---------- Remote update (pull over HTTPS) ----------
-// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (1.9.0 = 10900, 1.9.1 = 10901, 2.0.0 = 20000).
+// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (0.9.0 = 900, 0.9.3 = 903, 0.9.4 = 904, 0.10.0 = 1000).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 10903; // 1.9.3
+constexpr uint32_t FIRMWARE_VERSION = 904; // 0.9.4
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
 
@@ -138,16 +153,21 @@ enum class Screen : uint8_t {
   WiFiScreen,
   About,
   UpdateMenu,
-  Message
+  Message,
+  PowerMenu
 };
 
 enum class EditContext : uint8_t { Rows, Target, Slot, AlertStep };
-enum class SettingContext : uint8_t { None, Language, Confirmation, MainDisplay, Extra, Slider, Web, Cyclic };
+enum class SettingContext : uint8_t {
+  None, Language, Confirmation, MainDisplay, Extra, Slider, Web, Cyclic,
+  AutoUpdate, UpdateInterval,
+  KeepAlive, KeepAlivePeriod, KeepAliveDuration, KeepAlivePower
+};
 
-// Individual settings (reached from the Display / System submenus or directly).
+// Individual settings (reached from the Display / System / Power submenus or directly).
 enum class Setting : uint8_t {
   Language, Digits, Sleep, Brightness, SensorLock, Confirm, MainDisplay, Extra,
-  Web, WiFi, Cyclic, Updates, FactoryReset, About
+  Web, WiFi, Cyclic, Updates, FactoryReset, About, Power
 };
 
 struct Settings {
@@ -174,6 +194,10 @@ struct Settings {
   bool cyclic = DEF_CYCLIC;
   bool autoUpdate = DEF_AUTO_UPDATE;
   uint32_t updateIntervalMin = DEF_UPDATE_INTERVAL_MIN;
+  bool keepAlive = DEF_KEEPALIVE;
+  uint8_t keepAlivePeriodSec = DEF_KA_PERIOD_SEC;
+  uint16_t keepAliveDurationMs = DEF_KA_DURATION_MS;
+  uint8_t keepAlivePowerIdx = DEF_KA_POWER_IDX;
 };
 
 struct AppState {

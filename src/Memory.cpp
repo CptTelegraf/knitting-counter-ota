@@ -1,7 +1,9 @@
 #include "Memory.h"
 
 static constexpr const char* NS = "knitcnt";
-static constexpr uint8_t NVS_VERSION = 7;
+// 8: изменены заводские значения по умолчанию (keep-alive включён: 20 с / 100 мс / 8.5 дБм) —
+// при первом запуске новой прошивки сохранённые настройки сбрасываются к новым дефолтам.
+static constexpr uint8_t NVS_VERSION = 8;
 
 bool Memory::begin() {
   return prefs.begin(NS, false);
@@ -70,6 +72,21 @@ void Memory::load(AppState& s) {
   s.settings.cyclic = prefs.getBool("cyclic", DEF_CYCLIC);
   s.settings.autoUpdate = prefs.getBool("autoupd", DEF_AUTO_UPDATE);
   s.settings.updateIntervalMin = constrain(prefs.getULong("updint", DEF_UPDATE_INTERVAL_MIN), 10UL, 1440UL);
+
+  s.settings.keepAlive = prefs.getBool("kaen", DEF_KEEPALIVE);
+  {
+    const uint8_t v = prefs.getUChar("kaper", DEF_KA_PERIOD_SEC);
+    bool ok = false;
+    for (uint8_t i = 0; i < KA_PERIODS_COUNT; ++i) if (KA_PERIODS_SEC[i] == v) { ok = true; break; }
+    s.settings.keepAlivePeriodSec = ok ? v : DEF_KA_PERIOD_SEC;
+  }
+  {
+    const uint16_t v = prefs.getUShort("kadur", DEF_KA_DURATION_MS);
+    bool ok = false;
+    for (uint8_t i = 0; i < KA_DURATIONS_COUNT; ++i) if (KA_DURATIONS_MS[i] == v) { ok = true; break; }
+    s.settings.keepAliveDurationMs = ok ? v : DEF_KA_DURATION_MS;
+  }
+  s.settings.keepAlivePowerIdx = constrain(prefs.getUChar("kapwr", DEF_KA_POWER_IDX), (uint8_t)0, (uint8_t)(KA_POWERS_COUNT - 1));
 }
 
 void Memory::writeAll(const AppState& s) {
@@ -107,6 +124,10 @@ void Memory::writeAll(const AppState& s) {
   prefs.putBool("cyclic", s.settings.cyclic);
   prefs.putBool("autoupd", s.settings.autoUpdate);
   prefs.putULong("updint", s.settings.updateIntervalMin);
+  prefs.putBool("kaen", s.settings.keepAlive);
+  prefs.putUChar("kaper", s.settings.keepAlivePeriodSec);
+  prefs.putUShort("kadur", s.settings.keepAliveDurationMs);
+  prefs.putUChar("kapwr", s.settings.keepAlivePowerIdx);
 }
 
 void Memory::requestSave(const AppState&) {

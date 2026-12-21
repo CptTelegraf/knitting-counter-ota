@@ -13,6 +13,8 @@ void MenuCore::begin() {
   systemIndex = 0;
   soundIndex = 0;
   alertIndex = 0;
+  updateIndex = 0;
+  powerIndex = 0;
   confirmYes = true;
   confirmType = 0;
   editorValue = 0;

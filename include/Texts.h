@@ -167,6 +167,16 @@ enum class Txt : uint16_t {
   MSG_NO_INTERNET,
   MSG_NO_UPDATE,
 
+  SET_POWER,
+  POWER_TITLE,
+  KA_TITLE,
+  KA_PERIOD,
+  KA_DURATION,
+  KA_POWER,
+  KA_FMT_SEC,
+  KA_FMT_MS,
+  KA_FMT_DBM,
+
   COUNT
 };
 
@@ -174,8 +184,8 @@ inline const char* txt(Language lang, Txt id) {
   const bool ru = (lang == Language::RU);
   switch (id) {
     case Txt::APP_NAME: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::APP_VERSION: return "v1.9.3";
-    case Txt::SPLASH_TITLE: return ru ? "КОМП v1.9.3" : "COUNTER v1.9.3";
+    case Txt::APP_VERSION: return "v0.9.4";
+    case Txt::SPLASH_TITLE: return ru ? "КОМП v0.9.4" : "COUNTER v0.9.4";
     case Txt::SPLASH_SUBTITLE: return ru ? "ВЯЗАЛЬНЫЙ" : "KNITTING";
     case Txt::MENU_TITLE: return ru ? "МЕНЮ" : "MENU";
 
@@ -245,7 +255,7 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::ABOUT_TITLE: return ru ? "О ПРОГРАММЕ" : "ABOUT";
     case Txt::ABOUT_LINE1: return ru ? "Название: Счетовод" : "Name: Knitting Counter";
-    case Txt::ABOUT_LINE2: return ru ? "Версия: 1.9.3" : "Version: 1.9.3";
+    case Txt::ABOUT_LINE2: return ru ? "Версия: 0.9.4" : "Version: 0.9.4";
     case Txt::ABOUT_LINE3: return ru ? "Автор: Савинецкий С.В." : "Author: S.V. Savinetskiy";
     case Txt::ABOUT_TIME_FMT: return ru ? "Время: %s" : "Time: %s";
 
@@ -335,6 +345,16 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::UPD_HOUR: return ru ? "ч" : "h";
     case Txt::MSG_NO_INTERNET: return ru ? "Нет подключения к интернету" : "No internet connection";
     case Txt::MSG_NO_UPDATE: return ru ? "Обновлений нет" : "No updates";
+
+    case Txt::SET_POWER: return ru ? "Питание" : "Power";
+    case Txt::POWER_TITLE: return ru ? "ПИТАНИЕ" : "POWER";
+    case Txt::KA_TITLE: return "Keep-alive";
+    case Txt::KA_PERIOD: return ru ? "Периодичность" : "Interval";
+    case Txt::KA_DURATION: return ru ? "Длительность" : "Duration";
+    case Txt::KA_POWER: return ru ? "Мощность" : "Power";
+    case Txt::KA_FMT_SEC: return ru ? "%u с" : "%u s";
+    case Txt::KA_FMT_MS: return ru ? "%u мс" : "%u ms";
+    case Txt::KA_FMT_DBM: return ru ? "%s дБм" : "%s dBm";
 
     default: return "";
   }

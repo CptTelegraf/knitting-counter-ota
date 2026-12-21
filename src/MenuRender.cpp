@@ -6,7 +6,7 @@ static const Txt ROOT_ITEMS[] = {
 };
 
 static const Txt SETTINGS_ITEMS[] = {
-  Txt::SET_DISPLAY, Txt::SET_SOUND, Txt::SET_SYSTEM, Txt::SET_SENSOR_LOCK, Txt::SET_FACTORY_RESET
+  Txt::SET_DISPLAY, Txt::SET_SOUND, Txt::SET_SYSTEM, Txt::SET_SENSOR_LOCK, Txt::SET_POWER, Txt::SET_FACTORY_RESET
 };
 
 static const Txt DISPLAY_ITEMS[] = {
@@ -39,9 +39,10 @@ void showRoot() {
     list[i] = txt(app.settings.language, ROOT_ITEMS[i]);
   // Последний пункт — быстрый тумблер Wi-Fi с текущим состоянием.
   char wifiItem[24];
+  const bool radioOn = app.settings.wifiEnabled || app.settings.webEnabled;
   snprintf(wifiItem, sizeof(wifiItem), "%s: %s",
            txt(app.settings.language, Txt::ROOT_WIFI),
-           txt(app.settings.language, app.settings.wifiEnabled ? Txt::STATE_ON : Txt::STATE_OFF));
+           txt(app.settings.language, radioOn ? Txt::STATE_ON : Txt::STATE_OFF));
   list[ROOT_COUNT - 1] = wifiItem;
   display.verticalList(app.settings.language,
     menu.breadcrumb,
@@ -159,6 +160,32 @@ void showSystemMenu() {
     list, SYSTEM_COUNT, menu.systemIndex, nullptr, false, true);
 }
 
+static void formatUpdateInterval(Language lang, uint32_t min, char* buf, size_t n) {
+  if (min < 60) snprintf(buf, n, "%lu %s", (unsigned long)min, txt(lang, Txt::UPD_MIN));
+  else snprintf(buf, n, "%lu %s", (unsigned long)(min / 60), txt(lang, Txt::UPD_HOUR));
+}
+
+static void formatKeepAlivePower(Language lang, uint8_t idx, char* buf, size_t n) {
+  idx = (uint8_t)constrain((int)idx, 0, (int)KA_POWERS_COUNT - 1);
+  const uint16_t v = KA_POWERS_X10[idx];
+  char num[8];
+  if (v % 10 == 0) snprintf(num, sizeof(num), "%u", (unsigned)(v / 10));
+  else snprintf(num, sizeof(num), "%u.%u", (unsigned)(v / 10), (unsigned)(v % 10));
+  snprintf(buf, n, txt(lang, Txt::KA_FMT_DBM), num);
+}
+
+static uint8_t keepAlivePeriodIndex(uint8_t sec) {
+  for (uint8_t i = 0; i < KA_PERIODS_COUNT; ++i)
+    if (KA_PERIODS_SEC[i] == sec) return i;
+  return 0;
+}
+
+static uint8_t keepAliveDurationIndex(uint16_t ms) {
+  for (uint8_t i = 0; i < KA_DURATIONS_COUNT; ++i)
+    if (KA_DURATIONS_MS[i] == ms) return i;
+  return 0;
+}
+
 void showSetting() {
   if (menu.settingContext == SettingContext::Language) {
     const char* list[2] = {
@@ -215,6 +242,83 @@ void showSetting() {
     display.toggleScreen(app.settings.language,
       menu.breadcrumb,
       app.settings.cyclic, menu.settingTemp != 0, savedIconVisible());
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::AutoUpdate) {
+    display.toggleScreen(app.settings.language,
+      menu.breadcrumb,
+      app.settings.autoUpdate, menu.settingTemp != 0, savedIconVisible());
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::UpdateInterval) {
+    static char labels[UPDATE_INTERVALS_COUNT][16];
+    const char* items[UPDATE_INTERVALS_COUNT];
+    for (uint8_t i = 0; i < UPDATE_INTERVALS_COUNT; ++i) {
+      formatUpdateInterval(app.settings.language, UPDATE_INTERVALS_MIN[i], labels[i], sizeof(labels[i]));
+      items[i] = labels[i];
+    }
+    uint8_t cur = 0;
+    for (uint8_t i = 0; i < UPDATE_INTERVALS_COUNT; ++i)
+      if (UPDATE_INTERVALS_MIN[i] == app.settings.updateIntervalMin) { cur = i; break; }
+    display.choiceList(app.settings.language,
+      menu.breadcrumb,
+      items, UPDATE_INTERVALS_COUNT,
+      (uint8_t)constrain(menu.settingTemp, 0, (int)UPDATE_INTERVALS_COUNT - 1),
+      cur);
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::KeepAlive) {
+    display.toggleScreen(app.settings.language,
+      menu.breadcrumb,
+      app.settings.keepAlive, menu.settingTemp != 0, savedIconVisible());
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::KeepAlivePeriod) {
+    static char labels[KA_PERIODS_COUNT][16];
+    const char* items[KA_PERIODS_COUNT];
+    for (uint8_t i = 0; i < KA_PERIODS_COUNT; ++i) {
+      snprintf(labels[i], sizeof(labels[i]), txt(app.settings.language, Txt::KA_FMT_SEC), (unsigned)KA_PERIODS_SEC[i]);
+      items[i] = labels[i];
+    }
+    display.choiceList(app.settings.language,
+      menu.breadcrumb,
+      items, KA_PERIODS_COUNT,
+      (uint8_t)constrain(menu.settingTemp, 0, (int)KA_PERIODS_COUNT - 1),
+      keepAlivePeriodIndex(app.settings.keepAlivePeriodSec));
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::KeepAliveDuration) {
+    static char labels[KA_DURATIONS_COUNT][16];
+    const char* items[KA_DURATIONS_COUNT];
+    for (uint8_t i = 0; i < KA_DURATIONS_COUNT; ++i) {
+      snprintf(labels[i], sizeof(labels[i]), txt(app.settings.language, Txt::KA_FMT_MS), (unsigned)KA_DURATIONS_MS[i]);
+      items[i] = labels[i];
+    }
+    display.choiceList(app.settings.language,
+      menu.breadcrumb,
+      items, KA_DURATIONS_COUNT,
+      (uint8_t)constrain(menu.settingTemp, 0, (int)KA_DURATIONS_COUNT - 1),
+      keepAliveDurationIndex(app.settings.keepAliveDurationMs));
+    return;
+  }
+
+  if (menu.settingContext == SettingContext::KeepAlivePower) {
+    static char labels[KA_POWERS_COUNT][16];
+    const char* items[KA_POWERS_COUNT];
+    for (uint8_t i = 0; i < KA_POWERS_COUNT; ++i) {
+      formatKeepAlivePower(app.settings.language, i, labels[i], sizeof(labels[i]));
+      items[i] = labels[i];
+    }
+    display.choiceList(app.settings.language,
+      menu.breadcrumb,
+      items, KA_POWERS_COUNT,
+      (uint8_t)constrain(menu.settingTemp, 0, (int)KA_POWERS_COUNT - 1),
+      (uint8_t)constrain((int)app.settings.keepAlivePowerIdx, 0, (int)KA_POWERS_COUNT - 1));
     return;
   }
 
@@ -277,29 +381,26 @@ void showConfirm() {
   display.confirmScreen(app.settings.language, title, menu.confirmYes);
 }
 
-static const char* updateIntervalLabel(Language lang, uint32_t min) {
-  static char b[16];
-  if (min < 60) snprintf(b, sizeof(b), "%lu %s", (unsigned long)min, txt(lang, Txt::UPD_MIN));
-  else snprintf(b, sizeof(b), "%lu %s", (unsigned long)(min / 60), txt(lang, Txt::UPD_HOUR));
-  return b;
-}
-
 void showUpdateMenu() {
-  char autoState[28];
-  snprintf(autoState, sizeof(autoState), "%s: %s",
-           txt(app.settings.language, Txt::UPD_AUTO),
-           txt(app.settings.language, app.settings.autoUpdate ? Txt::STATE_ON : Txt::STATE_OFF));
-  char intLabel[28];
-  snprintf(intLabel, sizeof(intLabel), "%s: %s",
-           txt(app.settings.language, Txt::UPD_INTERVAL),
-           updateIntervalLabel(app.settings.language, app.settings.updateIntervalMin));
   const char* items[3] = {
     txt(app.settings.language, Txt::UPD_CHECK),
-    autoState,
-    intLabel
+    txt(app.settings.language, Txt::UPD_AUTO),
+    txt(app.settings.language, Txt::UPD_INTERVAL)
   };
   display.verticalList(app.settings.language,
     menu.breadcrumb,
-    items, 3, menu.updateIndex, nullptr, false, true);
+    items, 3, menu.updateIndex, nullptr, savedIconVisible(), true);
+}
+
+void showPowerMenu() {
+  const char* items[POWER_COUNT] = {
+    txt(app.settings.language, Txt::KA_TITLE),
+    txt(app.settings.language, Txt::KA_PERIOD),
+    txt(app.settings.language, Txt::KA_DURATION),
+    txt(app.settings.language, Txt::KA_POWER)
+  };
+  display.verticalList(app.settings.language,
+    menu.breadcrumb,
+    items, POWER_COUNT, menu.powerIndex, nullptr, savedIconVisible(), true);
 }
 

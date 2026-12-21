@@ -12,9 +12,10 @@ extern DisplayCore display;
 
 // Menu item counts (shared with the navigation handlers in main.cpp).
 constexpr uint8_t ROOT_COUNT = 7;
-constexpr uint8_t SETTINGS_COUNT = 5;
+constexpr uint8_t SETTINGS_COUNT = 6;
 constexpr uint8_t DISPLAY_COUNT = 5;
 constexpr uint8_t SYSTEM_COUNT = 7;
+constexpr uint8_t POWER_COUNT = 4;
 
 // Screen render functions (called from the loop screen handlers).
 void showRoot();
@@ -32,6 +33,7 @@ void showSoundToggle();
 void showAlertMenu();
 void showConfirm();
 void showUpdateMenu();
+void showPowerMenu();
 
 // Число отображаемых слотов памяти (расширяется, когда занят последний).
 uint8_t activeSlotCount();
