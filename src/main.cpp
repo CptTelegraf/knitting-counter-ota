@@ -774,8 +774,16 @@ void loop() {
   net.update();
   updateTimer();
 
-  // Keep-alive: неблокирующие импульсы ESP-NOW, только пока основное радио свободно.
-  keepAlive.update(app.settings, net.state() == Net::State::Off);
+  // Keep-alive: неблокирующие импульсы ESP-NOW в любом состоянии радио
+  // (сам поднимает Wi-Fi, либо шлёт поверх уже работающего STA/AP).
+  KeepAlive::Radio kaRadio = KeepAlive::Radio::Off;
+  switch (net.state()) {
+    case Net::State::Connected:  kaRadio = KeepAlive::Radio::Sta; break;
+    case Net::State::Ap:         kaRadio = KeepAlive::Radio::Ap; break;
+    case Net::State::Connecting: kaRadio = KeepAlive::Radio::Busy; break;
+    default:                     kaRadio = KeepAlive::Radio::Off; break;
+  }
+  keepAlive.update(app.settings, kaRadio);
 
   if (hall.update()) {
     countRow();

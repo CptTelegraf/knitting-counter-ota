@@ -24,39 +24,50 @@ static void onEspNowSent(const uint8_t* mac, esp_now_send_status_t status) {
   else ++s_sentFail;
 }
 
-bool KeepAlive::startPulse(const Settings& st) {
-  const uint32_t t0 = millis();
+bool KeepAlive::startPulse(const Settings& st, Radio radio) {
   s_sentOk = 0;
   s_sentFail = 0;
   queued_ = 0;
   failed_ = 0;
+  ownRadio_ = (radio == Radio::Off);
+  useApIf_ = (radio == Radio::Ap);
 
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect();
   const uint8_t pi = constrain(st.keepAlivePowerIdx, (uint8_t)0, (uint8_t)(KA_POWERS_COUNT - 1));
-  WiFi.setTxPower(KA_POWER_ENUM[pi]);
-  esp_wifi_set_channel(KA_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  if (ownRadio_) {
+    // Радио выключено — поднимаем Wi-Fi только на время импульса.
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect();
+    WiFi.setTxPower(KA_POWER_ENUM[pi]);
+    esp_wifi_set_channel(KA_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  } else {
+    // Wi-Fi уже работает (STA/AP) — не трогаем соединение, только меняем мощность на время импульса.
+    savedTxPower_ = (int)WiFi.getTxPower();
+    WiFi.setTxPower(KA_POWER_ENUM[pi]);
+  }
 
   if (esp_now_init() != ESP_OK) {
     appLog.add("KA init failed");
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
+    if (ownRadio_) { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
+    else WiFi.setTxPower((wifi_power_t)savedTxPower_);
+    ownRadio_ = false;
     return false;
   }
   esp_now_register_send_cb(onEspNowSent);
 
   esp_now_peer_info_t peer = {};
   memcpy(peer.peer_addr, KA_BCAST, 6);
-  peer.channel = KA_CHANNEL;
+  // В общем режиме channel=0 — текущий канал STA/AP, чтобы не рвать соединение.
+  peer.channel = ownRadio_ ? KA_CHANNEL : 0;
   peer.encrypt = false;
-  peer.ifidx = WIFI_IF_STA;
+  peer.ifidx = useApIf_ ? WIFI_IF_AP : WIFI_IF_STA;
   const esp_err_t pe = esp_now_add_peer(&peer);
   if (pe != ESP_OK) {
     appLog.add("KA peer failed %d", (int)pe);
     esp_now_unregister_send_cb();
     esp_now_deinit();
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
+    if (ownRadio_) { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
+    else WiFi.setTxPower((wifi_power_t)savedTxPower_);
+    ownRadio_ = false;
     return false;
   }
 
@@ -70,7 +81,8 @@ bool KeepAlive::startPulse(const Settings& st) {
   const uint16_t px = KA_POWERS_X10[pi];
   if (px % 10 == 0) snprintf(pwr, sizeof(pwr), "%u", (unsigned)(px / 10));
   else snprintf(pwr, sizeof(pwr), "%u.%u", (unsigned)(px / 10), (unsigned)(px % 10));
-  appLog.add("KA %lums %sdBm set%lums", (unsigned long)durationMs_, pwr, (unsigned long)(pulseStart_ - t0));
+  appLog.add("KA %s %lums %sdBm", ownRadio_ ? "own" : (useApIf_ ? "ap" : "sta"),
+             (unsigned long)durationMs_, pwr);
   return true;
 }
 
@@ -78,8 +90,15 @@ void KeepAlive::stopPulse(bool aborted) {
   const uint32_t elapsed = (uint32_t)(millis() - pulseStart_);
   esp_now_unregister_send_cb();
   esp_now_deinit();
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
+  if (ownRadio_) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  } else {
+    // Возвращаем прежнюю мощность; Wi-Fi/соединение не трогаем.
+    WiFi.setTxPower((wifi_power_t)savedTxPower_);
+  }
+  ownRadio_ = false;
+  useApIf_ = false;
   state_ = State::Idle;
   nextPulseAt_ = millis() + periodMs_;
   if (aborted) appLog.add("KA abort %lums", (unsigned long)elapsed);
@@ -101,7 +120,7 @@ void KeepAlive::setSuspended(bool suspended) {
   }
 }
 
-void KeepAlive::update(const Settings& st, bool radioFree) {
+void KeepAlive::update(const Settings& st, Radio radio) {
   if (suspended_) return;
   if (!st.keepAlive) {
     if (state_ != State::Idle) stopPulse(true);
@@ -113,9 +132,9 @@ void KeepAlive::update(const Settings& st, bool radioFree) {
     nextPulseAt_ = millis(); // первый импульс сразу после включения
   }
   if (state_ == State::Idle) {
-    if (!radioFree) return;
+    if (radio == Radio::Busy) return; // идёт подключение — подождём, импульс не пропадает
     if ((int32_t)(millis() - nextPulseAt_) < 0) return;
-    if (!startPulse(st)) nextPulseAt_ = millis() + 1000UL; // ошибка инициализации — повтор через 1 с
+    if (!startPulse(st, radio)) nextPulseAt_ = millis() + 1000UL; // ошибка инициализации — повтор через 1 с
     return;
   }
 

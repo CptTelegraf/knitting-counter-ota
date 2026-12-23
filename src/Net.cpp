@@ -135,6 +135,7 @@ void Net::wifiOn() {
 }
 
 void Net::beginConnect() {
+  keepAlive.cancel(); // если шёл общий keep-alive импульс (ESP-NOW поверх Wi-Fi) — завершаем до переподключения
   stopServer();
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(WIFI_PS_MIN_MODEM);   // light modem sleep for STA
@@ -186,6 +187,7 @@ void Net::stopServer() {
 }
 
 void Net::shutdown() {
+  keepAlive.cancel(); // завершаем возможный общий импульс ESP-NOW до выключения Wi-Fi
   stopServer();
   if (otaPhase_ == OtaPhase::Searching || otaPhase_ == OtaPhase::Downloading) {
     if (otaPhase_ == OtaPhase::Downloading) Update.abort();

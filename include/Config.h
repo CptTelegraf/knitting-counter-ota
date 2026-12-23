@@ -106,10 +106,10 @@ constexpr long TIME_GMT_OFFSET_SEC = 3 * 3600; // UTC+3 (Москва)
 constexpr int  TIME_DST_OFFSET_SEC = 0;
 
 // ---------- Remote update (pull over HTTPS) ----------
-// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (0.9.0 = 900, 0.9.6 = 906, 0.9.7 = 907).
+// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (0.9.0 = 900, 0.9.7 = 907, 0.9.8 = 908).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 907; // 0.9.7
+constexpr uint32_t FIRMWARE_VERSION = 908; // 0.9.8
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
 
