@@ -1,8 +1,9 @@
 #include "MenuRender.h"
+#include "Log.h"
 
 static const Txt ROOT_ITEMS[] = {
   Txt::ROOT_RESET, Txt::ROOT_TIMER, Txt::ROOT_ALERT, Txt::ROOT_TARGET,
-  Txt::ROOT_MEMORY, Txt::ROOT_SETTINGS, Txt::ROOT_WIFI
+  Txt::ROOT_MEMORY, Txt::ROOT_SETTINGS, Txt::ROOT_WIFI, Txt::ROOT_LOG
 };
 
 static const Txt SETTINGS_ITEMS[] = {
@@ -37,13 +38,13 @@ void showRoot() {
   const char* list[ROOT_COUNT];
   for (uint8_t i = 0; i < ROOT_COUNT; ++i)
     list[i] = txt(app.settings.language, ROOT_ITEMS[i]);
-  // Последний пункт — быстрый тумблер Wi-Fi с текущим состоянием.
+  // Пункт 7 (индекс 6) — быстрый тумблер Wi-Fi с текущим состоянием; последний — «Лог».
   char wifiItem[24];
   const bool radioOn = app.settings.wifiEnabled || app.settings.webEnabled;
   snprintf(wifiItem, sizeof(wifiItem), "%s: %s",
            txt(app.settings.language, Txt::ROOT_WIFI),
            txt(app.settings.language, radioOn ? Txt::STATE_ON : Txt::STATE_OFF));
-  list[ROOT_COUNT - 1] = wifiItem;
+  list[6] = wifiItem;
   display.verticalList(app.settings.language,
     menu.breadcrumb,
     list, ROOT_COUNT, menu.rootIndex, nullptr, false, true);
@@ -449,5 +450,9 @@ void showSleepMenu() {
   display.verticalList(app.settings.language,
     menu.breadcrumb,
     items, SLEEP_COUNT, menu.sleepIndex, corner, savedIconVisible(), true);
+}
+
+void showLogScreen() {
+  display.logScreen(app.settings.language, menu.breadcrumb, appLog, menu.logScroll);
 }
 

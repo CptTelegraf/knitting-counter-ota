@@ -3,8 +3,10 @@
 static constexpr const char* NS = "knitcnt";
 // 8: изменены заводские значения по умолчанию (keep-alive включён: 20 с / 100 мс / 8.5 дБм) —
 // при первом запуске новой прошивки сохранённые настройки сбрасываются к новым дефолтам.
-// 9: спящий режим по умолчанию 30 мин; миграция с 8 без сброса (старое sleep=0 → 30 мин).
-static constexpr uint8_t NVS_VERSION = 9;
+// 9: спящий режим по умолчанию 30 мин; миграция с 8 без сброса.
+// 10: старые значения «Режим сна» (5/10/20 мин гасили только экран) больше не переносятся
+//     в новое «Автовыключение» (там они гасят ещё keep-alive и Wi-Fi) — принудительно 30 мин.
+static constexpr uint8_t NVS_VERSION = 10;
 
 bool Memory::begin() {
   return prefs.begin(NS, false);
@@ -22,8 +24,9 @@ void Memory::load(AppState& s) {
   const uint8_t stored = prefs.getUChar("ver", 0);
   bool migrateSleep = false;
   if (stored != 0 && stored != NVS_VERSION) {
-    if (stored == 8) {
-      // Плавная миграция: сохраняем счётчик/слоты/настройки, только обновляем версию.
+    if (stored == 8 || stored == 9) {
+      // Плавная миграция: сохраняем счётчик/слоты/настройки, только обновляем версию
+      // и приводим sleep к новому безопасному значению по умолчанию (30 мин).
       migrateSleep = true;
       prefs.putUChar("ver", NVS_VERSION);
     } else {
@@ -54,8 +57,9 @@ void Memory::load(AppState& s) {
     bool ok = false;
     for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
       if (SLEEP_OPTIONS_MIN[i] == sl) { ok = true; break; }
-    if (!ok) s.settings.sleepMin = DEF_SLEEP_MIN;
-    else if (migrateSleep && sl == 0) s.settings.sleepMin = DEF_SLEEP_MIN; // старый дефолт «выкл» → 30 мин
+    // При миграции со старых версий всегда ставим новый дефолт 30 мин:
+    // раньше «Режим сна» только гасил экран, теперь это полное автовыключение.
+    if (!ok || migrateSleep) s.settings.sleepMin = DEF_SLEEP_MIN;
     else s.settings.sleepMin = sl;
   }
 

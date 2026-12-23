@@ -2,6 +2,7 @@
 #include "Texts.h"
 #include "DisplayCore.h"
 #include "KeepAlive.h"
+#include "Log.h"
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
@@ -57,10 +58,10 @@ void Net::begin() {
   ArduinoOTA.setHostname(OTA_HOSTNAME);
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.setPort(OTA_PORT);
-  ArduinoOTA.onStart([]() { Serial.println("[OTA] Start"); self->otaBusy_ = true; });
-  ArduinoOTA.onEnd([]() { Serial.println("\n[OTA] End"); self->otaBusy_ = false; });
-  ArduinoOTA.onProgress([](unsigned int p, unsigned int t) { if (t) Serial.printf("[OTA] %u%%\r", (p * 100) / t); });
-  ArduinoOTA.onError([](ota_error_t e) { Serial.printf("[OTA] Error %u\n", (unsigned)e); });
+  ArduinoOTA.onStart([]() { appLog.add("OTA push start"); self->otaBusy_ = true; });
+  ArduinoOTA.onEnd([]() { appLog.add("OTA push end"); self->otaBusy_ = false; });
+  ArduinoOTA.onProgress([](unsigned int p, unsigned int t) { (void)p; (void)t; });
+  ArduinoOTA.onError([](ota_error_t e) { appLog.add("OTA push error %u", (unsigned)e); });
   // NOTE: WiFi.mode() + ArduinoOTA.begin() are deferred to wifiOn() so that the
   // Wi-Fi radio only powers up when the website/OTA is actually enabled.
 
@@ -77,12 +78,12 @@ void Net::begin() {
     []() {
       HTTPUpload& u = server.upload();
       if (u.status == UPLOAD_FILE_START) {
-        Serial.printf("[OTA] web update: %s\n", u.filename.c_str());
+        appLog.add("OTA web upload start");
         if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
       } else if (u.status == UPLOAD_FILE_WRITE) {
         if (Update.write(u.buf, u.currentSize) != u.currentSize) Update.printError(Serial);
       } else if (u.status == UPLOAD_FILE_END) {
-        if (Update.end(true)) Serial.printf("[OTA] web update OK (%u bytes)\n", u.totalSize);
+        if (Update.end(true)) appLog.add("OTA web upload OK");
         else Update.printError(Serial);
       }
     });
@@ -108,6 +109,7 @@ void Net::factoryReset() {
   timeSynced_ = false;
   syncTime_[0] = 0;
   lastCheck_ = millis();
+  appLog.add("NET config cleared");
 }
 
 void Net::setSuspended(bool suspended) {
@@ -140,7 +142,7 @@ void Net::beginConnect() {
   WiFi.begin(ssid_.c_str(), pass_.c_str());
   mode_ = State::Connecting;
   connectStart_ = millis();
-  Serial.printf("[NET] Connecting to '%s'...\n", ssid_.c_str());
+  appLog.add("WiFi connecting %s", ssid_.c_str());
 }
 
 void Net::startAp() {
@@ -156,7 +158,7 @@ void Net::startAp() {
   serverRunning_ = true;
   mode_ = State::Ap;
   apStart_ = millis();
-  Serial.printf("[NET] AP '%s' pw='%s' at %s\n", WIFI_AP_NAME, WIFI_AP_PASSWORD, WiFi.softAPIP().toString().c_str());
+  appLog.add("WiFi AP %s", WiFi.softAPIP().toString().c_str());
 }
 
 void Net::connectSaved() {
@@ -175,7 +177,7 @@ void Net::startServices() {
     server.begin();
     serverRunning_ = true;
   }
-  Serial.printf("[NET] Connected. Web=%d OTA: http://%s/\n", (int)webOn_, WiFi.localIP().toString().c_str());
+  appLog.add("WiFi ok %s web=%d", WiFi.localIP().toString().c_str(), (int)webOn_);
 }
 
 void Net::stopServer() {
@@ -196,6 +198,7 @@ void Net::shutdown() {
   WiFi.mode(WIFI_OFF);   // battery is on ADC1 (GPIO0), unaffected by Wi-Fi
   mode_ = State::Off;
   wifiInit_ = false;
+  appLog.add("WiFi off");
 }
 
 void Net::apply(bool wifi, bool web) {
@@ -244,7 +247,7 @@ void Net::update() {
         if (tempSession_) mode_ = State::Connected; // сессия только для проверки: без сервера и NTP
         else startServices();
       } else if ((uint32_t)(millis() - connectStart_) >= 15000UL) {
-        Serial.println("[NET] Connect timeout.");
+        appLog.add("WiFi connect timeout");
         if (manualCheck_) { result_ = OtaResult::NoInternet; manualCheck_ = false; }
         shutdown();
       }
@@ -272,7 +275,7 @@ void Net::update() {
         if (wifiOn_ || webOn_) {
           apStart_ = millis(); // постоянный Wi-Fi/сайт без сохранённой сети — точка доступа остаётся
         } else {
-          Serial.println("[NET] AP timeout.");
+          appLog.add("WiFi AP timeout");
           shutdown();
         }
       }
@@ -666,18 +669,18 @@ void Net::otaPoll() {
   if (otaPhase_ == OtaPhase::Searching) {
     if (forceUpdate_) {
       // Принудительное обновление: скачиваем прошивку без сравнения версий.
-      Serial.println("[OTA] Force update: downloading...");
+      appLog.add("OTA force: download");
       startDownload();
-      if (otaPhase_ == OtaPhase::Idle) finishCheck(false); // не удалось начать загрузку
+      if (otaPhase_ == OtaPhase::Idle) { appLog.add("OTA download start failed"); finishCheck(false); }
       return;
     }
     const int r = (versionUrl_.length() > 0) ? checkVersion(versionUrl_) : -1;
     if (r > 0) {
-      Serial.println("[OTA] New firmware available, downloading...");
+      appLog.add("OTA new version: download");
       startDownload();
-      if (otaPhase_ == OtaPhase::Idle) finishCheck(false); // не удалось начать загрузку
+      if (otaPhase_ == OtaPhase::Idle) { appLog.add("OTA download start failed"); finishCheck(false); }
     } else {
-      Serial.printf("[OTA] Check result: %d\n", r);
+      appLog.add(r == 0 ? "OTA up to date" : "OTA check error %d", r);
       finishCheck(r == 0);
     }
     return;
@@ -732,7 +735,7 @@ void Net::maybeAutoCheck() {
   if ((uint32_t)(millis() - lastCheck_) < intervalMs) return;
   lastCheck_ = millis();
   if (ssid_.length() == 0) return; // нет сохранённой сети — проверять не через что
-  Serial.println("[OTA] Auto check: raising Wi-Fi temporarily");
+  appLog.add("OTA auto check");
   tempSession_ = true;
   wifiOn();
   beginConnect();
@@ -741,6 +744,7 @@ void Net::maybeAutoCheck() {
 void Net::startCheck() {
   if (versionUrl_.length() == 0) { result_ = OtaResult::Error; return; }
   if (manualCheck_) return;
+  if (otaPhase_ == OtaPhase::Idle && mode_ != State::Connecting) appLog.add("OTA manual check");
   if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; forceUpdate_ = false; return; } // уже идёт автопроверка
   if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return;
   manualCheck_ = true;
@@ -765,6 +769,7 @@ void Net::startCheck() {
 void Net::startForceUpdate() {
   if (updateUrl_.length() == 0) { result_ = OtaResult::Error; return; }
   if (manualCheck_) return;
+  if (otaPhase_ == OtaPhase::Idle && mode_ != State::Connecting) appLog.add("OTA force update");
   if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; forceUpdate_ = true; return; } // перехватываем текущую проверку
   if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return;
   manualCheck_ = true;
@@ -816,6 +821,7 @@ void Net::startDownload() {
   if (otaLen_ <= 0 || !Update.begin((size_t)otaLen_)) { cleanupOta(); return; }
   otaWritten_ = 0;
   otaPhase_ = OtaPhase::Downloading;
+  appLog.add("OTA downloading %d B", (int)otaLen_);
 }
 
 void Net::cleanupOta() {
@@ -834,11 +840,12 @@ void Net::finishDownload() {
   otaWritten_ = 0;
   if (ok) {
     otaPhase_ = OtaPhase::Finalizing;
+    appLog.add("OTA installed, reboot");
     display.otaScreen(txt(appState_.settings.language, Txt::OTA_UPDATING), -1);
     delay(600);
     ESP.restart();
   } else {
-    Serial.println("[OTA] download failed");
+    appLog.add("OTA download failed");
     finishCheck(false);
   }
 }
@@ -874,7 +881,7 @@ bool Net::updateFromUrl(const String& url) {
   size_t written = Update.writeStream(*http.getStreamPtr());
   bool ok = (written == (size_t)len) && Update.end(true);
   http.end();
-  Serial.printf("[OTA] URL update wrote %u / %d, ok=%d\n", (unsigned)written, len, (int)ok);
+  appLog.add("OTA URL update %s", ok ? "OK" : "FAIL");
   return ok;
 }
 

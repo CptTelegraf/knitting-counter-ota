@@ -1,4 +1,5 @@
 #include "KeepAlive.h"
+#include "Log.h"
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
@@ -37,7 +38,7 @@ bool KeepAlive::startPulse(const Settings& st) {
   esp_wifi_set_channel(KA_CHANNEL, WIFI_SECOND_CHAN_NONE);
 
   if (esp_now_init() != ESP_OK) {
-    Serial.println("[KA] esp_now_init failed");
+    appLog.add("KA init failed");
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
     return false;
@@ -51,7 +52,7 @@ bool KeepAlive::startPulse(const Settings& st) {
   peer.ifidx = WIFI_IF_STA;
   const esp_err_t pe = esp_now_add_peer(&peer);
   if (pe != ESP_OK) {
-    Serial.printf("[KA] add_peer failed: %d\n", (int)pe);
+    appLog.add("KA peer failed %d", (int)pe);
     esp_now_unregister_send_cb();
     esp_now_deinit();
     WiFi.disconnect(true);
@@ -65,8 +66,11 @@ bool KeepAlive::startPulse(const Settings& st) {
   periodMs_ = (uint32_t)constrain(st.keepAlivePeriodSec, (uint8_t)1, (uint8_t)60) * 1000UL;
   pulseStart_ = millis();
   state_ = State::Sending;
-  Serial.printf("[KA] start setup=%lu ms dur=%lu ms pwr=idx%u\n",
-                (unsigned long)(pulseStart_ - t0), (unsigned long)durationMs_, (unsigned)pi);
+  char pwr[8];
+  const uint16_t px = KA_POWERS_X10[pi];
+  if (px % 10 == 0) snprintf(pwr, sizeof(pwr), "%u", (unsigned)(px / 10));
+  else snprintf(pwr, sizeof(pwr), "%u.%u", (unsigned)(px / 10), (unsigned)(px % 10));
+  appLog.add("KA %lums %sdBm set%lums", (unsigned long)durationMs_, pwr, (unsigned long)(pulseStart_ - t0));
   return true;
 }
 
@@ -78,9 +82,9 @@ void KeepAlive::stopPulse(bool aborted) {
   WiFi.mode(WIFI_OFF);
   state_ = State::Idle;
   nextPulseAt_ = millis() + periodMs_;
-  Serial.printf("[KA] %s dur=%lu ms queued=%lu ok=%lu fail=%lu\n",
-                aborted ? "abort" : "done", (unsigned long)elapsed,
-                (unsigned long)queued_, (unsigned long)s_sentOk, (unsigned long)s_sentFail);
+  if (aborted) appLog.add("KA abort %lums", (unsigned long)elapsed);
+  else appLog.add("KA %lums q%lu ok%lu f%lu", (unsigned long)elapsed,
+                  (unsigned long)queued_, (unsigned long)s_sentOk, (unsigned long)s_sentFail);
 }
 
 void KeepAlive::cancel() {

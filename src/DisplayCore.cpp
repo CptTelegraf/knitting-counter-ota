@@ -1,6 +1,7 @@
 #include "DisplayCore.h"
 #include "Texts.h"
 #include "MenuCore.h"
+#include "Log.h"
 #include <string.h>
 
 extern MenuCore menu; // якорь бегущей строки — время последней навигации
@@ -581,6 +582,37 @@ void DisplayCore::aboutScreen(Language lang, const char* title, const char* sync
   for (int i = 0; i < n; ++i) {
     int w = oled.getUTF8Width(lines[i]);
     oled.drawUTF8(max(0, (128 - w) / 2), ys[i], lines[i]);
+  }
+  oled.sendBuffer();
+}
+
+void DisplayCore::logScreen(Language lang, const char* title, const LogBuffer& log, uint16_t scrollFromBottom) {
+  oled.clearBuffer();
+  // Самый мелкий шрифт с кириллицей: строка ~32 символа, 8 строк лога + заголовок.
+  oled.setFont(u8g2_font_4x6_t_cyrillic);
+  oled.drawUTF8(2, 6, title ? title : "");
+
+  const uint16_t total = log.count();
+  if (total == 0) {
+    oled.drawUTF8(2, 16, txt(lang, Txt::LOG_EMPTY));
+    oled.sendBuffer();
+    return;
+  }
+
+  const uint16_t visible = 8;
+  uint16_t maxScroll = (total > visible) ? (uint16_t)(total - visible) : 0;
+  if (scrollFromBottom > maxScroll) scrollFromBottom = maxScroll;
+  const uint16_t top = (total > visible) ? (uint16_t)(total - visible - scrollFromBottom) : 0;
+
+  for (uint16_t r = 0; r < visible; ++r) {
+    const uint16_t idx = (uint16_t)(top + r);
+    if (idx >= total) break;
+    const uint32_t ms = log.timeMs(idx);
+    char line[96];
+    snprintf(line, sizeof(line), "%lu:%02lu %s",
+             (unsigned long)(ms / 60000UL), (unsigned long)((ms / 1000UL) % 60UL),
+             log.text(idx));
+    oled.drawUTF8(2, (uint8_t)(14 + r * 7), line);
   }
   oled.sendBuffer();
 }

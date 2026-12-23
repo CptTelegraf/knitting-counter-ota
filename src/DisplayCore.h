@@ -3,6 +3,8 @@
 #include <U8g2lib.h>
 #include "Config.h"
 
+class LogBuffer;
+
 class DisplayCore {
 public:
   DisplayCore();
@@ -34,6 +36,7 @@ public:
                   const char* hint1, const char* hint2);
   void otaScreen(const char* status, int percent);
   void aboutScreen(Language lang, const char* title, const char* syncTime = nullptr);
+  void logScreen(Language lang, const char* title, const LogBuffer& log, uint16_t scrollFromBottom);
   void sleep();
   void wake();
   bool sleeping() const { return sleeping_; }

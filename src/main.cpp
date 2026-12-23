@@ -10,6 +10,7 @@
 #include "Battery.h"
 #include "Net.h"
 #include "KeepAlive.h"
+#include "Log.h"
 #include "MenuRender.h"
 
 Memory memory;
@@ -281,6 +282,10 @@ static void buildBreadcrumb() {
       appendBreadcrumb(txt(lang, Txt::SLEEP_MODE));
       break;
 
+    case Screen::LogScreen:
+      appendBreadcrumb(txt(lang, Txt::LOG_TITLE));
+      break;
+
     case Screen::AlertMenu:
       appendBreadcrumb(txt(lang, Txt::ALERT_TITLE));
       break;
@@ -305,6 +310,7 @@ static void activity() {
   if (asleep_) {
     // Пробуждение из спящего режима: возвращаем keep-alive и Wi-Fi/сайт по настройкам.
     asleep_ = false;
+    appLog.add("SLEEP wake: activity");
     keepAlive.setSuspended(false);
     net.setSuspended(false);
   }
@@ -733,6 +739,7 @@ void setup() {
 
   memory.begin();
   memory.load(app);
+  appLog.add("Boot %s", txt(app.settings.language, Txt::APP_VERSION));
   buttons.begin();
   hall.begin(app.settings.sensorLockMs);
   sound.begin();
@@ -787,6 +794,7 @@ void loop() {
       // Спящий режим: экран погашен, keep-alive остановлен, Wi-Fi/сайт/OTA выключены.
       // Дальше плата питания сама отключит устройство из-за малого тока.
       asleep_ = true;
+      appLog.add("SLEEP %um idle: all off", (unsigned)app.settings.sleepMin);
       keepAlive.setSuspended(true);
       net.setSuspended(true);
     }
@@ -820,6 +828,15 @@ void loop() {
     menu.close();
     // Уход с экрана WI-FI по бездействию тоже возвращает радио к настройкам.
     if (wasWifiScreen) net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+  }
+
+  // Длинное удержание НАЗАД в любом меню/редакторе — сразу на главный экран, независимо от глубины.
+  if (ev == ButtonEvent::BackLong && menu.screen != Screen::Main) {
+    const bool wasWifiScreen = menu.screen == Screen::WiFiScreen;
+    menu.settingContext = SettingContext::None;
+    menu.close();
+    if (wasWifiScreen) net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+    return;
   }
 
   // ---------- MAIN ----------
@@ -957,10 +974,31 @@ void loop() {
           saveSoon(); acceptedAction();
           break;
         }
+        case 7:
+          menu.logScroll = 0; // показываем последние сообщения
+          menu.screen = Screen::LogScreen;
+          break;
       }
       menu.touch();
     }
     showRoot();
+    return;
+  }
+
+  // ---------- LOG ----------
+  if (menu.screen == Screen::LogScreen) {
+    const uint16_t total = appLog.count();
+    const uint16_t maxScroll = (total > 8) ? (uint16_t)(total - 8) : 0;
+    if (up) {
+      if (menu.logScroll < maxScroll) ++menu.logScroll;
+      menu.touch();
+    } else if (down) {
+      if (menu.logScroll > 0) --menu.logScroll;
+      menu.touch();
+    } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::RootCarousel; menu.rootIndex = 7; menu.touch();
+    }
+    showLogScreen();
     return;
   }
 
@@ -1449,6 +1487,7 @@ void loop() {
           targetFinishedBeeped = false;
           // После сброса Wi-Fi/сайт/автообновление выключены — гасим радио и отменяем сессии.
           net.apply(app.settings.wifiEnabled, app.settings.webEnabled);
+          appLog.add("Factory reset OK");
           menu.screen = Screen::Main;
         } else {
           app.slots[menu.slotIndex] = 0; app.slotValid[menu.slotIndex] = false; saveSoon(); acceptedAction(); menu.screen = Screen::SlotActions;

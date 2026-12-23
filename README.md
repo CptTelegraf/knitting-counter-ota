@@ -1,4 +1,4 @@
-# Knitting Counter v0.9.6
+# Knitting Counter v0.9.7
 
 This build is based directly on the last known working project and adds only the requested changes.
 
@@ -13,10 +13,11 @@ GPIO6 buzzer
 GPIO8 OLED SDA
 GPIO9 OLED SCL
 
-## Changes in v0.9.6
+## Changes in v0.9.7
 - Main counter and slot value editors show 4 digits immediately.
 - Target editor shows 5 digits.
 - Numeric editor: short OK/BACK only move cursor; long OK saves; long BACK cancels; timeout cancels.
+- Long BACK (hold) anywhere in the menu or an editor immediately exits to the main screen, regardless of depth (current edit is cancelled).
 - Up/down hold repeats after a short delay, then once per second.
 - Timer editor is fixed `00:00`; short OK/BACK move selection, long OK saves, long BACK cancels.
 - Timer becomes disabled automatically at 00:00. The stored preset remains and enabling again starts from the preset.
@@ -36,6 +37,9 @@ GPIO9 OLED SCL
 - «Режим сна» перенесён из «Экран» в «Настройки устройства → Питание → Спящий режим»: «Питание» теперь содержит два пункта — **Keep-alive** (тумблер, периодичность, длительность, мощность) и **Спящий режим** (Автовыключение + зарезервированный второй пункт).
 - **Автовыключение** (5…60 мин с шагом 5, по умолчанию 30 мин; можно выбрать «Выкл»): при бездействии экран гаснет, keep-alive останавливается, Wi-Fi/сайт/OTA выключаются — плата питания сама отключает устройство. Любая кнопка или датчик Холла будят устройство и возвращают keep-alive и Wi-Fi по настройкам.
 - В корневом меню «Сигнал через шаги» перенесён на третье место (после «Временного таймера»), остальные пункты сдвинуты вниз.
+- Долгое удержание **НАЗАД** в любом меню или редакторе сразу выходит на главный экран (текущее редактирование отменяется).
+- Миграция настроек: старые значения «Режим сна» (5/10/20 мин) больше не превращаются в новое «Автовыключение» — при обновлении ставится 30 мин (`NVS_VERSION = 10`).
+- Добавлен пункт корневого меню **«Лог»**: на экране мелким шрифтом 4×6 (8 строк × ~32 символа) показаны последние события с меткой времени `мм:сс` — загрузка, сон/пробуждение (`SLEEP`), импульсы keep-alive (`KA`), Wi-Fi/OTA (`WiFi`, `OTA`), сброс настроек. ВВЕРХ/ВНИЗ — прокрутка, НАЗАД — выход. Кольцевой буфер на 96 записей; те же строки дублируются в Serial.
 - «Настройки устройства → Питание»: Keep-alive через короткие неблокирующие импульсы ESP-NOW (периодичность 5/10/20/30 с, длительность 100…1000 мс, мощность TX 8.5…19.5 дБм) — чтобы плата питания не отключалась в простое. По умолчанию включён: 20 с / 100 мс / 8.5 дБм.
 - «Сброс настроек» полностью очищает сохранённые данные: настройки, счётчик, слоты, цель, таймер, Wi-Fi-сеть и URL обновлений; значения по умолчанию — звук включён, Wi-Fi/сайт/автообновление выключены, keep-alive включён (20 с / 100 мс / 8.5 дБм), спящий режим 30 мин, яркость и громкость клика на середине (3/5).
 - Исправления: таймер с пресетом 00:00, включение цели при значении 0, ограничение шага сигнала 255, выключение радио при сбросе настроек.

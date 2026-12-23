@@ -23,6 +23,7 @@ enum class Txt : uint16_t {
   ROOT_SETTINGS,
   ROOT_ALERT,
   ROOT_WIFI,
+  ROOT_LOG,
 
   SETTINGS_TITLE,
   SET_LANGUAGE,
@@ -179,6 +180,8 @@ enum class Txt : uint16_t {
   KA_FMT_DBM,
   SLEEP_MODE,
   SLEEP_RESERVED,
+  LOG_TITLE,
+  LOG_EMPTY,
 
   COUNT
 };
@@ -187,8 +190,8 @@ inline const char* txt(Language lang, Txt id) {
   const bool ru = (lang == Language::RU);
   switch (id) {
     case Txt::APP_NAME: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::APP_VERSION: return "v0.9.6";
-    case Txt::SPLASH_TITLE: return ru ? "КОМП v0.9.6" : "COUNTER v0.9.6";
+    case Txt::APP_VERSION: return "v0.9.7";
+    case Txt::SPLASH_TITLE: return ru ? "КОМП v0.9.7" : "COUNTER v0.9.7";
     case Txt::SPLASH_SUBTITLE: return ru ? "ВЯЗАЛЬНЫЙ" : "KNITTING";
     case Txt::MENU_TITLE: return ru ? "МЕНЮ" : "MENU";
 
@@ -204,6 +207,7 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::ROOT_SETTINGS: return ru ? "Настройки устройства" : "DEVICE SETTINGS";
     case Txt::ROOT_ALERT: return ru ? "Сигнал через шаги" : "STEP SIGNAL";
     case Txt::ROOT_WIFI: return "Wi-Fi";
+    case Txt::ROOT_LOG: return ru ? "Лог" : "Log";
 
     case Txt::SETTINGS_TITLE: return ru ? "НАСТРОЙКИ" : "SETTINGS";
     case Txt::SET_LANGUAGE: return ru ? "Язык" : "LANGUAGE";
@@ -258,7 +262,7 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::ABOUT_TITLE: return ru ? "О ПРОГРАММЕ" : "ABOUT";
     case Txt::ABOUT_LINE1: return ru ? "Название: Счетовод" : "Name: Knitting Counter";
-    case Txt::ABOUT_LINE2: return ru ? "Версия: 0.9.6" : "Version: 0.9.6";
+    case Txt::ABOUT_LINE2: return ru ? "Версия: 0.9.7" : "Version: 0.9.7";
     case Txt::ABOUT_LINE3: return ru ? "Автор: Савинецкий С.В." : "Author: S.V. Savinetskiy";
     case Txt::ABOUT_TIME_FMT: return ru ? "Время: %s" : "Time: %s";
 
@@ -361,6 +365,8 @@ inline const char* txt(Language lang, Txt id) {
     case Txt::KA_FMT_DBM: return ru ? "%s дБм" : "%s dBm";
     case Txt::SLEEP_MODE: return ru ? "Спящий режим" : "Sleep mode";
     case Txt::SLEEP_RESERVED: return ru ? "Резерв" : "Reserved";
+    case Txt::LOG_TITLE: return ru ? "ЛОГ" : "LOG";
+    case Txt::LOG_EMPTY: return ru ? "Лог пуст" : "Log is empty";
 
     default: return "";
   }
