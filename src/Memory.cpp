@@ -3,7 +3,8 @@
 static constexpr const char* NS = "knitcnt";
 // 8: изменены заводские значения по умолчанию (keep-alive включён: 20 с / 100 мс / 8.5 дБм) —
 // при первом запуске новой прошивки сохранённые настройки сбрасываются к новым дефолтам.
-static constexpr uint8_t NVS_VERSION = 8;
+// 9: спящий режим по умолчанию 30 мин; миграция с 8 без сброса (старое sleep=0 → 30 мин).
+static constexpr uint8_t NVS_VERSION = 9;
 
 bool Memory::begin() {
   return prefs.begin(NS, false);
@@ -19,13 +20,20 @@ void Memory::load(AppState& s) {
   // Structure version guard: reset if the stored data belongs to a different
   // NVS layout (NVS_VERSION is bumped whenever the field layout changes).
   const uint8_t stored = prefs.getUChar("ver", 0);
+  bool migrateSleep = false;
   if (stored != 0 && stored != NVS_VERSION) {
-    DBG_PRINT("[NVS] version mismatch (");
-    DBG_PRINT(stored);
-    DBG_PRINTLN(") -> reset");
-    prefs.clear();
-    writeAll(s);
-    return;
+    if (stored == 8) {
+      // Плавная миграция: сохраняем счётчик/слоты/настройки, только обновляем версию.
+      migrateSleep = true;
+      prefs.putUChar("ver", NVS_VERSION);
+    } else {
+      DBG_PRINT("[NVS] version mismatch (");
+      DBG_PRINT(stored);
+      DBG_PRINTLN(") -> reset");
+      prefs.clear();
+      writeAll(s);
+      return;
+    }
   }
 
   s.rows = constrain(prefs.getLong("rows", 0), 0L, (long)MAX_ROWS);
@@ -41,10 +49,15 @@ void Memory::load(AppState& s) {
   s.settings.language = prefs.getBool("en", false) ? Language::EN : Language::RU;
   s.settings.startDigits = constrain(prefs.getUChar("digits", DEF_START_DIGITS), (uint8_t)2, (uint8_t)5);
 
-  s.settings.sleepMin = prefs.getUChar("sleep", DEF_SLEEP_MIN);
-  if (s.settings.sleepMin != 0 && s.settings.sleepMin != 5 &&
-      s.settings.sleepMin != 10 && s.settings.sleepMin != 20)
-    s.settings.sleepMin = 0;
+  {
+    const uint8_t sl = prefs.getUChar("sleep", DEF_SLEEP_MIN);
+    bool ok = false;
+    for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
+      if (SLEEP_OPTIONS_MIN[i] == sl) { ok = true; break; }
+    if (!ok) s.settings.sleepMin = DEF_SLEEP_MIN;
+    else if (migrateSleep && sl == 0) s.settings.sleepMin = DEF_SLEEP_MIN; // старый дефолт «выкл» → 30 мин
+    else s.settings.sleepMin = sl;
+  }
 
   s.settings.brightness = constrain(prefs.getUChar("bright", DEF_BRIGHTNESS), (uint8_t)1, (uint8_t)5);
   s.settings.sensorLockMs = constrain(prefs.getUShort("lock", DEF_SENSOR_LOCK_MS), (uint16_t)0, (uint16_t)5000);

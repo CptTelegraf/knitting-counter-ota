@@ -54,7 +54,10 @@ constexpr uint32_t MAX_TIMER_SEC = MAX_TIMER_MINUTES * 60UL;
 
 // ---------- Defaults ----------
 constexpr uint8_t DEF_START_DIGITS = 3;
-constexpr uint8_t DEF_SLEEP_MIN = 0;
+// Спящий режим (Автовыключение): 0 = выкл, далее от 5 до 60 минут с шагом 5.
+constexpr uint8_t DEF_SLEEP_MIN = 30; // по умолчанию 30 минут
+constexpr uint8_t SLEEP_OPTIONS_MIN[] = { 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 };
+constexpr uint8_t SLEEP_OPTIONS_COUNT = 13;
 constexpr uint16_t DEF_SENSOR_LOCK_MS = 1000;
 constexpr uint8_t DEF_BRIGHTNESS = 3; // средняя яркость (1..5)
 constexpr bool DEF_CONFIRM = true;
@@ -103,10 +106,10 @@ constexpr long TIME_GMT_OFFSET_SEC = 3 * 3600; // UTC+3 (Москва)
 constexpr int  TIME_DST_OFFSET_SEC = 0;
 
 // ---------- Remote update (pull over HTTPS) ----------
-// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (0.9.0 = 900, 0.9.3 = 903, 0.9.4 = 904, 0.9.5 = 905).
+// Version scheme: MAJOR*10000 + MINOR*100 + PATCH  (0.9.0 = 900, 0.9.5 = 905, 0.9.6 = 906).
 // Bump FIRMWARE_VERSION and update version.txt in the repo to release a new build.
 // The device compares FIRMWARE_VERSION against version.txt and self-updates.
-constexpr uint32_t FIRMWARE_VERSION = 905; // 0.9.5
+constexpr uint32_t FIRMWARE_VERSION = 906; // 0.9.6
 constexpr const char* OTA_VERSION_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/version.txt";
 constexpr const char* OTA_FIRMWARE_URL = "https://raw.githubusercontent.com/CptTelegraf/knitting-counter-ota/main/firmware.bin";
 
@@ -154,14 +157,17 @@ enum class Screen : uint8_t {
   About,
   UpdateMenu,
   Message,
-  PowerMenu
+  PowerMenu,
+  KeepAliveMenu,
+  SleepMenu
 };
 
 enum class EditContext : uint8_t { Rows, Target, Slot, AlertStep };
 enum class SettingContext : uint8_t {
   None, Language, Confirmation, MainDisplay, Extra, Slider, Web, Cyclic,
   AutoUpdate, UpdateInterval,
-  KeepAlive, KeepAlivePeriod, KeepAliveDuration, KeepAlivePower
+  KeepAlive, KeepAlivePeriod, KeepAliveDuration, KeepAlivePower,
+  SleepTimeout
 };
 
 // Individual settings (reached from the Display / System / Power submenus or directly).

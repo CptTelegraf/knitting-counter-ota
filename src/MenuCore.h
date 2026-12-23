@@ -23,6 +23,8 @@ public:
   uint8_t alertIndex = 0;
   uint8_t updateIndex = 0;
   uint8_t powerIndex = 0;
+  uint8_t keepAliveIndex = 0;
+  uint8_t sleepIndex = 0;
 
   char msgLine1[40] = {0};
   char msgLine2[40] = {0};

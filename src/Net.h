@@ -11,6 +11,9 @@ public:
 
   void begin();
   void factoryReset();       // очистить сохранённые SSID/пароль и URL обновлений (NVS "netcfg")
+  // Спящий режим: выключить радио и не поднимать его (включая автообновление) до пробуждения.
+  void setSuspended(bool suspended);
+  bool suspended() const { return suspended_; }
   void apply(bool wifi, bool web); // non-blocking: start connect/AP or shutdown
   void update();             // non-blocking state machine (call from loop)
   void startAp();            // enter AP config mode
@@ -46,6 +49,7 @@ private:
   bool tempSession_ = false;             // радио поднято только для проверки обновления
   bool manualCheck_ = false;             // проверка запущена пользователем (экран OTA + результат)
   bool forceUpdate_ = false;             // пропустить сравнение версий и сразу скачать прошивку
+  bool suspended_ = false;               // спящий режим: радио выключено, автообновление не работает
   OtaResult result_ = OtaResult::None;
   bool otaBusy_ = false;
   State mode_ = State::Off;

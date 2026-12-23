@@ -110,6 +110,16 @@ void Net::factoryReset() {
   lastCheck_ = millis();
 }
 
+void Net::setSuspended(bool suspended) {
+  if (suspended == suspended_) return;
+  suspended_ = suspended;
+  if (suspended_) {
+    if (mode_ != State::Off) shutdown(); // гасим Wi-Fi/сайт/OTA и временные сессии
+  } else {
+    apply(wifiOn_, webOn_); // после пробуждения возвращаем радио к настройкам
+  }
+}
+
 void Net::wifiOn() {
   keepAlive.cancel(); // если шёл keep-alive импульс — освобождаем радио
   if (wifiInit_) return;
@@ -227,6 +237,7 @@ void Net::apply(bool wifi, bool web) {
 }
 
 void Net::update() {
+  if (suspended_) return; // спящий режим: радио не трогаем, автообновление не запускаем
   switch (mode_) {
     case State::Connecting:
       if (WiFi.status() == WL_CONNECTED) {
@@ -482,7 +493,9 @@ static void fieldSel(String& h, const char* label, const char* name, const char*
 }
 
 static int sleepIndex(uint8_t min) {
-  switch (min) { case 5: return 1; case 10: return 2; case 20: return 3; default: return 0; }
+  for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
+    if (SLEEP_OPTIONS_MIN[i] == min) return i;
+  return 0;
 }
 
 static void settingsFields(String& h, Language lang, const Settings& st) {
@@ -491,8 +504,13 @@ static void settingsFields(String& h, Language lang, const Settings& st) {
 
   fieldNum(h, txt(lang, Txt::SET_DIGITS), "digits", st.startDigits, 2, 5);
 
-  const char* sleepOpts[4] = { "0", "5", "10", "20" };
-  fieldSel(h, txt(lang, Txt::SET_SLEEP), "sleep", sleepOpts, 4, sleepIndex(st.sleepMin));
+  char sleepLabels[SLEEP_OPTIONS_COUNT][4];
+  const char* sleepOpts[SLEEP_OPTIONS_COUNT];
+  for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i) {
+    snprintf(sleepLabels[i], sizeof(sleepLabels[i]), "%u", (unsigned)SLEEP_OPTIONS_MIN[i]);
+    sleepOpts[i] = sleepLabels[i];
+  }
+  fieldSel(h, txt(lang, Txt::SET_SLEEP), "sleep", sleepOpts, SLEEP_OPTIONS_COUNT, sleepIndex(st.sleepMin));
 
   fieldNum(h, txt(lang, Txt::SET_BRIGHTNESS), "brightness", st.brightness, 1, 5);
   fieldNum(h, txt(lang, Txt::SET_SENSOR_LOCK), "sensorlock", st.sensorLockMs, 0, 5000);
@@ -526,8 +544,8 @@ static void parseSettingsFields(Settings& st) {
   if (server.hasArg("lang")) st.language = (server.arg("lang").toInt() == 1) ? Language::EN : Language::RU;
   if (server.hasArg("digits")) st.startDigits = (uint8_t)constrain(server.arg("digits").toInt(), 2L, 5L);
   if (server.hasArg("sleep")) {
-    static const uint8_t sv[4] = {0, 5, 10, 20};
-    st.sleepMin = sv[constrain(server.arg("sleep").toInt(), 0L, 3L)];
+    const long idx = constrain(server.arg("sleep").toInt(), 0L, (long)SLEEP_OPTIONS_COUNT - 1);
+    st.sleepMin = SLEEP_OPTIONS_MIN[idx];
   }
   if (server.hasArg("brightness")) st.brightness = (uint8_t)constrain(server.arg("brightness").toInt(), 1L, 5L);
   if (server.hasArg("sensorlock")) st.sensorLockMs = (uint16_t)constrain(server.arg("sensorlock").toInt(), 0L, 5000L);

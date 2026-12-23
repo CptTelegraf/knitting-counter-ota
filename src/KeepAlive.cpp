@@ -87,7 +87,18 @@ void KeepAlive::cancel() {
   if (state_ != State::Idle) stopPulse(true);
 }
 
+void KeepAlive::setSuspended(bool suspended) {
+  if (suspended == suspended_) return;
+  suspended_ = suspended;
+  if (suspended_) {
+    if (state_ != State::Idle) stopPulse(true);
+  } else {
+    enabledPrev_ = false; // после пробуждения первый импульс сразу
+  }
+}
+
 void KeepAlive::update(const Settings& st, bool radioFree) {
+  if (suspended_) return;
   if (!st.keepAlive) {
     if (state_ != State::Idle) stopPulse(true);
     enabledPrev_ = false;

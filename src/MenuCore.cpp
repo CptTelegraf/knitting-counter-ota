@@ -15,6 +15,8 @@ void MenuCore::begin() {
   alertIndex = 0;
   updateIndex = 0;
   powerIndex = 0;
+  keepAliveIndex = 0;
+  sleepIndex = 0;
   confirmYes = true;
   confirmType = 0;
   editorValue = 0;

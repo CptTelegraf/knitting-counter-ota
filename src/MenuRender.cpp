@@ -1,8 +1,8 @@
 #include "MenuRender.h"
 
 static const Txt ROOT_ITEMS[] = {
-  Txt::ROOT_RESET, Txt::ROOT_TIMER, Txt::ROOT_TARGET,
-  Txt::ROOT_MEMORY, Txt::ROOT_SETTINGS, Txt::ROOT_ALERT, Txt::ROOT_WIFI
+  Txt::ROOT_RESET, Txt::ROOT_TIMER, Txt::ROOT_ALERT, Txt::ROOT_TARGET,
+  Txt::ROOT_MEMORY, Txt::ROOT_SETTINGS, Txt::ROOT_WIFI
 };
 
 static const Txt SETTINGS_ITEMS[] = {
@@ -10,7 +10,7 @@ static const Txt SETTINGS_ITEMS[] = {
 };
 
 static const Txt DISPLAY_ITEMS[] = {
-  Txt::SET_BRIGHTNESS, Txt::SET_SLEEP, Txt::SET_MAIN_DISPLAY, Txt::SET_DIGITS, Txt::SET_EXTRA
+  Txt::SET_BRIGHTNESS, Txt::SET_MAIN_DISPLAY, Txt::SET_DIGITS, Txt::SET_EXTRA
 };
 
 static const Txt SYSTEM_ITEMS[] = {
@@ -322,10 +322,31 @@ void showSetting() {
     return;
   }
 
+  if (menu.settingContext == SettingContext::SleepTimeout) {
+    static char labels[SLEEP_OPTIONS_COUNT][16];
+    const char* items[SLEEP_OPTIONS_COUNT];
+    for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i) {
+      if (SLEEP_OPTIONS_MIN[i] == 0) {
+        snprintf(labels[i], sizeof(labels[i]), "%s", txt(app.settings.language, Txt::STATE_OFF));
+      } else {
+        snprintf(labels[i], sizeof(labels[i]), txt(app.settings.language, Txt::FMT_SLEEP_MIN), (long)SLEEP_OPTIONS_MIN[i]);
+      }
+      items[i] = labels[i];
+    }
+    uint8_t cur = 0;
+    for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
+      if (SLEEP_OPTIONS_MIN[i] == app.settings.sleepMin) { cur = i; break; }
+    display.choiceList(app.settings.language,
+      menu.breadcrumb,
+      items, SLEEP_OPTIONS_COUNT,
+      (uint8_t)constrain(menu.settingTemp, 0, (int)SLEEP_OPTIONS_COUNT - 1),
+      cur);
+    return;
+  }
+
   int32_t mn = 0, mx = 20; bool tenth = false; char selected[32]; selected[0] = 0;
   switch (menu.settingOrigin) {
     case Setting::Digits: mn = 2; mx = 5; snprintf(selected, sizeof(selected), "%ld", (long)menu.settingTemp); break;
-    case Setting::Sleep: mn = 0; mx = 20; snprintf(selected, sizeof(selected), txt(app.settings.language, Txt::FMT_SLEEP_MIN), (long)menu.settingTemp); break;
     case Setting::Brightness: mn = 1; mx = 5; snprintf(selected, sizeof(selected), "%ld / 5", (long)menu.settingTemp); break;
     case Setting::SensorLock: mn = 0; mx = 50; tenth = true; snprintf(selected, sizeof(selected), "%ld.%ld s", (long)(menu.settingTemp / 10), (long)(menu.settingTemp % 10)); break;
     default: break;
@@ -396,12 +417,37 @@ void showUpdateMenu() {
 void showPowerMenu() {
   const char* items[POWER_COUNT] = {
     txt(app.settings.language, Txt::KA_TITLE),
+    txt(app.settings.language, Txt::SLEEP_MODE)
+  };
+  display.verticalList(app.settings.language,
+    menu.breadcrumb,
+    items, POWER_COUNT, menu.powerIndex, nullptr, savedIconVisible(), true);
+}
+
+void showKeepAliveMenu() {
+  const char* items[KEEPALIVE_COUNT] = {
+    txt(app.settings.language, Txt::KA_TITLE),
     txt(app.settings.language, Txt::KA_PERIOD),
     txt(app.settings.language, Txt::KA_DURATION),
     txt(app.settings.language, Txt::KA_POWER)
   };
   display.verticalList(app.settings.language,
     menu.breadcrumb,
-    items, POWER_COUNT, menu.powerIndex, nullptr, savedIconVisible(), true);
+    items, KEEPALIVE_COUNT, menu.keepAliveIndex, nullptr, savedIconVisible(), true);
+}
+
+void showSleepMenu() {
+  const char* items[SLEEP_COUNT] = {
+    txt(app.settings.language, Txt::SET_SLEEP),
+    txt(app.settings.language, Txt::SLEEP_RESERVED)
+  };
+  char corner[16];
+  if (app.settings.sleepMin == 0)
+    snprintf(corner, sizeof(corner), "%s", txt(app.settings.language, Txt::STATE_OFF));
+  else
+    snprintf(corner, sizeof(corner), txt(app.settings.language, Txt::FMT_SLEEP_MIN), (long)app.settings.sleepMin);
+  display.verticalList(app.settings.language,
+    menu.breadcrumb,
+    items, SLEEP_COUNT, menu.sleepIndex, corner, savedIconVisible(), true);
 }
 

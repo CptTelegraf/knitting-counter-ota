@@ -24,6 +24,7 @@ Net net;
 KeepAlive keepAlive;
 
 static uint32_t lastActivity = 0;
+static bool asleep_ = false; // спящий режим: экран, keep-alive и Wi-Fi выключены
 static uint32_t timerLastTick = 0;
 static uint32_t timerRemainingSec = 0;
 static bool timerFinishedBeeped = false;
@@ -32,7 +33,7 @@ static EditContext editContext = EditContext::Rows;
 static uint8_t editSlot = 0;
 
 static const Setting DISPLAY_SETTINGS[DISPLAY_COUNT] = {
-  Setting::Brightness, Setting::Sleep, Setting::MainDisplay, Setting::Digits, Setting::Extra
+  Setting::Brightness, Setting::MainDisplay, Setting::Digits, Setting::Extra
 };
 
 static const Setting SYSTEM_SETTINGS[SYSTEM_COUNT] = {
@@ -72,11 +73,12 @@ static const char* settingText(Setting s) {
 static const char* settingSubmenu(Setting s) {
   switch (s) {
     case Setting::Brightness:
-    case Setting::Sleep:
     case Setting::MainDisplay:
     case Setting::Extra:
     case Setting::Digits:
       return txt(app.settings.language, Txt::DISPLAY_TITLE);
+    case Setting::Sleep:
+      return txt(app.settings.language, Txt::SLEEP_MODE);
     case Setting::Language:
     case Setting::Confirm:
     case Setting::Cyclic:
@@ -103,13 +105,20 @@ static void returnFromSetting() {
     menu.touch();
     return;
   }
-  // Настройки keep-alive: возврат в подменю «Питание».
+  // Настройки keep-alive: возврат в подменю «Питание → Keep-alive».
   if (menu.settingOrigin == Setting::Power) {
-    menu.screen = Screen::PowerMenu;
-    if (ctx == SettingContext::KeepAlivePeriod) menu.powerIndex = 1;
-    else if (ctx == SettingContext::KeepAliveDuration) menu.powerIndex = 2;
-    else if (ctx == SettingContext::KeepAlivePower) menu.powerIndex = 3;
-    else menu.powerIndex = 0;
+    menu.screen = Screen::KeepAliveMenu;
+    if (ctx == SettingContext::KeepAlivePeriod) menu.keepAliveIndex = 1;
+    else if (ctx == SettingContext::KeepAliveDuration) menu.keepAliveIndex = 2;
+    else if (ctx == SettingContext::KeepAlivePower) menu.keepAliveIndex = 3;
+    else menu.keepAliveIndex = 0;
+    menu.touch();
+    return;
+  }
+  // Настройки спящего режима: возврат в подменю «Питание → Спящий режим».
+  if (menu.settingOrigin == Setting::Sleep) {
+    menu.screen = Screen::SleepMenu;
+    menu.sleepIndex = 0;
     menu.touch();
     return;
   }
@@ -217,9 +226,15 @@ static void buildBreadcrumb() {
     case Screen::SettingBool:
     case Screen::SettingSlider: {
       appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
-      const char* sub = settingSubmenu(menu.settingOrigin);
-      if (sub) appendBreadcrumb(sub);
-      appendBreadcrumb(settingText(menu.settingOrigin));
+      if (menu.settingOrigin == Setting::Sleep) {
+        appendBreadcrumb(txt(lang, Txt::POWER_TITLE));
+        appendBreadcrumb(txt(lang, Txt::SLEEP_MODE));
+        appendBreadcrumb(txt(lang, Txt::SET_SLEEP));
+      } else {
+        const char* sub = settingSubmenu(menu.settingOrigin);
+        if (sub) appendBreadcrumb(sub);
+        appendBreadcrumb(settingText(menu.settingOrigin));
+      }
       break;
     }
 
@@ -254,6 +269,18 @@ static void buildBreadcrumb() {
       appendBreadcrumb(txt(lang, Txt::POWER_TITLE));
       break;
 
+    case Screen::KeepAliveMenu:
+      appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
+      appendBreadcrumb(txt(lang, Txt::POWER_TITLE));
+      appendBreadcrumb(txt(lang, Txt::KA_TITLE));
+      break;
+
+    case Screen::SleepMenu:
+      appendBreadcrumb(txt(lang, Txt::SETTINGS_TITLE));
+      appendBreadcrumb(txt(lang, Txt::POWER_TITLE));
+      appendBreadcrumb(txt(lang, Txt::SLEEP_MODE));
+      break;
+
     case Screen::AlertMenu:
       appendBreadcrumb(txt(lang, Txt::ALERT_TITLE));
       break;
@@ -275,6 +302,12 @@ static void buildBreadcrumb() {
 static void activity() {
   lastActivity = millis();
   display.wake();
+  if (asleep_) {
+    // Пробуждение из спящего режима: возвращаем keep-alive и Wi-Fi/сайт по настройкам.
+    asleep_ = false;
+    keepAlive.setSuspended(false);
+    net.setSuspended(false);
+  }
 }
 
 static void saveSoon() {
@@ -528,11 +561,14 @@ static void beginSetting(Setting s) {
       menu.settingTemp = app.settings.startDigits;
       menu.screen = Screen::SettingSlider;
       break;
-    case Setting::Sleep:
-      menu.settingContext = SettingContext::Slider;
-      menu.settingTemp = app.settings.sleepMin;
-      menu.screen = Screen::SettingSlider;
+    case Setting::Sleep: {
+      menu.settingContext = SettingContext::SleepTimeout;
+      menu.settingTemp = 0;
+      for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
+        if (SLEEP_OPTIONS_MIN[i] == app.settings.sleepMin) { menu.settingTemp = i; break; }
+      menu.screen = Screen::SettingBool;
       break;
+    }
     case Setting::Brightness:
       menu.settingContext = SettingContext::Slider;
       menu.settingTemp = app.settings.brightness;
@@ -590,12 +626,6 @@ static void beginSetting(Setting s) {
 static void changeSetting(int delta) {
   switch (menu.settingOrigin) {
     case Setting::Digits: menu.settingTemp = constrain(menu.settingTemp + delta, 2, 5); break;
-    case Setting::Sleep: {
-      const int v[] = {0, 5, 10, 20};
-      int p = 0; for (int j = 0; j < 4; ++j) if (v[j] == menu.settingTemp) p = j;
-      p = constrain(p + delta, 0, 3); menu.settingTemp = v[p];
-      break;
-    }
     case Setting::Brightness: menu.settingTemp = constrain(menu.settingTemp + delta, 1, 5); break;
     case Setting::SensorLock: menu.settingTemp = constrain(menu.settingTemp + delta, 0, 50); break;
     default: break;
@@ -612,7 +642,7 @@ static void applySetting() {
       app.settings.startDigits = constrain(menu.settingTemp, 2, 5);
       break;
     case Setting::Sleep:
-      app.settings.sleepMin = menu.settingTemp;
+      app.settings.sleepMin = SLEEP_OPTIONS_MIN[constrain(menu.settingTemp, 0, (int)SLEEP_OPTIONS_COUNT - 1)];
       break;
     case Setting::Brightness:
       app.settings.brightness = constrain(menu.settingTemp, 1, 5);
@@ -751,16 +781,18 @@ void loop() {
   memory.service(app);
 
   if (app.settings.sleepMin > 0 &&
-      (uint32_t)(millis() - lastActivity) >= (uint32_t)app.settings.sleepMin * 60000UL)
-    display.sleep();
-
-  if (display.sleeping()) {
-    if (ev != ButtonEvent::None) {
-      display.wake();
-      lastActivity = millis();
+      (uint32_t)(millis() - lastActivity) >= (uint32_t)app.settings.sleepMin * 60000UL) {
+    if (!display.sleeping()) display.sleep();
+    if (!asleep_) {
+      // Спящий режим: экран погашен, keep-alive остановлен, Wi-Fi/сайт/OTA выключены.
+      // Дальше плата питания сама отключит устройство из-за малого тока.
+      asleep_ = true;
+      keepAlive.setSuspended(true);
+      net.setSuspended(true);
     }
-    return;
   }
+
+  if (display.sleeping()) return;
 
   const bool up = ev == ButtonEvent::Up || ev == ButtonEvent::UpRepeat;
   const bool down = ev == ButtonEvent::Down || ev == ButtonEvent::DownRepeat;
@@ -905,13 +937,13 @@ void loop() {
         case 1:
           menu.timerIndex = 0; menu.screen = Screen::TimerMenu; break;
         case 2:
-          menu.targetIndex = 0; menu.screen = Screen::TargetMenu; break;
-        case 3:
-          menu.screen = Screen::SlotSelect; break;
-        case 4:
-          menu.screen = Screen::SettingsList; break;
-        case 5:
           menu.alertIndex = 0; menu.screen = Screen::AlertMenu; break;
+        case 3:
+          menu.targetIndex = 0; menu.screen = Screen::TargetMenu; break;
+        case 4:
+          menu.screen = Screen::SlotSelect; break;
+        case 5:
+          menu.screen = Screen::SettingsList; break;
         case 6: {
           // Быстрый тумблер «Wi-Fi»: выключение гасит радио полностью (включая веб-сайт).
           const bool radioOn = app.settings.wifiEnabled || app.settings.webEnabled;
@@ -972,7 +1004,7 @@ void loop() {
       menu.targetIndex = moveIn(menu.targetIndex, +1, 3, app.settings.cyclic);
       menu.touch();
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::RootCarousel; menu.rootIndex = 2; menu.touch();
+      menu.screen = Screen::RootCarousel; menu.rootIndex = 3; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       if (menu.targetIndex == 0) {
         if (!app.settings.targetEnabled && app.settings.target == 0) {
@@ -1029,7 +1061,7 @@ void loop() {
       menu.slotIndex = moveIn(menu.slotIndex, +1, activeSlotCount(), app.settings.cyclic);
       menu.touch();
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::RootCarousel; menu.rootIndex = 3; menu.touch();
+      menu.screen = Screen::RootCarousel; menu.rootIndex = 4; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       menu.slotActionIndex = 0; menu.screen = Screen::SlotActions; menu.touch();
     }
@@ -1097,7 +1129,7 @@ void loop() {
       menu.settingsIndex = moveIn(menu.settingsIndex, +1, SETTINGS_COUNT, app.settings.cyclic);
       menu.touch();
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::RootCarousel; menu.rootIndex = 4; menu.touch();
+      menu.screen = Screen::RootCarousel; menu.rootIndex = 5; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       switch (menu.settingsIndex) {
         case 0: menu.displayIndex = 0; menu.screen = Screen::DisplayMenu; break;
@@ -1123,16 +1155,39 @@ void loop() {
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
       menu.screen = Screen::SettingsList; menu.settingsIndex = 4; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
-      menu.settingOrigin = Setting::Power;
       if (menu.powerIndex == 0) {
+        menu.keepAliveIndex = 0;
+        menu.screen = Screen::KeepAliveMenu;
+      } else {
+        menu.sleepIndex = 0;
+        menu.screen = Screen::SleepMenu;
+      }
+      menu.touch();
+    }
+    showPowerMenu();
+    return;
+  }
+
+  if (menu.screen == Screen::KeepAliveMenu) {
+    if (up) {
+      menu.keepAliveIndex = moveIn(menu.keepAliveIndex, -1, KEEPALIVE_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (down) {
+      menu.keepAliveIndex = moveIn(menu.keepAliveIndex, +1, KEEPALIVE_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::PowerMenu; menu.powerIndex = 0; menu.touch();
+    } else if (ev == ButtonEvent::Ok) {
+      menu.settingOrigin = Setting::Power;
+      if (menu.keepAliveIndex == 0) {
         menu.settingContext = SettingContext::KeepAlive;
         menu.settingTemp = app.settings.keepAlive ? 1 : 0;
-      } else if (menu.powerIndex == 1) {
+      } else if (menu.keepAliveIndex == 1) {
         menu.settingContext = SettingContext::KeepAlivePeriod;
         menu.settingTemp = 0;
         for (uint8_t i = 0; i < KA_PERIODS_COUNT; ++i)
           if (KA_PERIODS_SEC[i] == app.settings.keepAlivePeriodSec) { menu.settingTemp = i; break; }
-      } else if (menu.powerIndex == 2) {
+      } else if (menu.keepAliveIndex == 2) {
         menu.settingContext = SettingContext::KeepAliveDuration;
         menu.settingTemp = 0;
         for (uint8_t i = 0; i < KA_DURATIONS_COUNT; ++i)
@@ -1144,7 +1199,34 @@ void loop() {
       menu.screen = Screen::SettingBool;
       menu.touch();
     }
-    showPowerMenu();
+    showKeepAliveMenu();
+    return;
+  }
+
+  if (menu.screen == Screen::SleepMenu) {
+    if (up) {
+      menu.sleepIndex = moveIn(menu.sleepIndex, -1, SLEEP_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (down) {
+      menu.sleepIndex = moveIn(menu.sleepIndex, +1, SLEEP_COUNT, app.settings.cyclic);
+      menu.touch();
+    } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
+      menu.screen = Screen::PowerMenu; menu.powerIndex = 1; menu.touch();
+    } else if (ev == ButtonEvent::Ok) {
+      if (menu.sleepIndex == 0) {
+        menu.settingOrigin = Setting::Sleep;
+        menu.settingContext = SettingContext::SleepTimeout;
+        menu.settingTemp = 0;
+        for (uint8_t i = 0; i < SLEEP_OPTIONS_COUNT; ++i)
+          if (SLEEP_OPTIONS_MIN[i] == app.settings.sleepMin) { menu.settingTemp = i; break; }
+        menu.screen = Screen::SettingBool;
+      } else {
+        // Второй пункт спящего режима — зарезервирован под будущую настройку.
+        sound.error();
+      }
+      menu.touch();
+    }
+    showSleepMenu();
     return;
   }
 
@@ -1190,6 +1272,7 @@ void loop() {
       case SettingContext::KeepAlivePeriod:   maxChoice = KA_PERIODS_COUNT - 1; break;
       case SettingContext::KeepAliveDuration: maxChoice = KA_DURATIONS_COUNT - 1; break;
       case SettingContext::KeepAlivePower:    maxChoice = KA_POWERS_COUNT - 1; break;
+      case SettingContext::SleepTimeout:      maxChoice = SLEEP_OPTIONS_COUNT - 1; break;
       default: multiChoice = false; break;
     }
     if (up || down) {
@@ -1317,7 +1400,7 @@ void loop() {
       menu.alertIndex = moveIn(menu.alertIndex, +1, 2, app.settings.cyclic);
       menu.touch();
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
-      menu.screen = Screen::RootCarousel; menu.rootIndex = 5; menu.touch();
+      menu.screen = Screen::RootCarousel; menu.rootIndex = 2; menu.touch();
     } else if (ev == ButtonEvent::Ok) {
       if (menu.alertIndex == 0) {
         if (app.settings.alertStep > 0) {
