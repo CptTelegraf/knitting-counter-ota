@@ -382,14 +382,15 @@ void showConfirm() {
 }
 
 void showUpdateMenu() {
-  const char* items[3] = {
+  const char* items[4] = {
     txt(app.settings.language, Txt::UPD_CHECK),
+    txt(app.settings.language, Txt::UPD_FORCE),
     txt(app.settings.language, Txt::UPD_AUTO),
     txt(app.settings.language, Txt::UPD_INTERVAL)
   };
   display.verticalList(app.settings.language,
     menu.breadcrumb,
-    items, 3, menu.updateIndex, nullptr, savedIconVisible(), true);
+    items, 4, menu.updateIndex, nullptr, savedIconVisible(), true);
 }
 
 void showPowerMenu() {

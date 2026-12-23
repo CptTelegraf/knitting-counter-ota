@@ -180,6 +180,7 @@ void Net::shutdown() {
     cleanupOta();
     if (manualCheck_) { result_ = OtaResult::Error; manualCheck_ = false; }
   }
+  forceUpdate_ = false;
   tempSession_ = false;
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);   // battery is on ADC1 (GPIO0), unaffected by Wi-Fi
@@ -645,6 +646,13 @@ void Net::otaPoll() {
   }
 
   if (otaPhase_ == OtaPhase::Searching) {
+    if (forceUpdate_) {
+      // Принудительное обновление: скачиваем прошивку без сравнения версий.
+      Serial.println("[OTA] Force update: downloading...");
+      startDownload();
+      if (otaPhase_ == OtaPhase::Idle) finishCheck(false); // не удалось начать загрузку
+      return;
+    }
     const int r = (versionUrl_.length() > 0) ? checkVersion(versionUrl_) : -1;
     if (r > 0) {
       Serial.println("[OTA] New firmware available, downloading...");
@@ -685,6 +693,7 @@ void Net::otaPoll() {
 
 void Net::finishCheck(bool upToDate) {
   otaPhase_ = OtaPhase::Idle;
+  forceUpdate_ = false;
   if (manualCheck_) {
     result_ = upToDate ? OtaResult::UpToDate : OtaResult::Error;
     manualCheck_ = false;
@@ -714,9 +723,10 @@ void Net::maybeAutoCheck() {
 void Net::startCheck() {
   if (versionUrl_.length() == 0) { result_ = OtaResult::Error; return; }
   if (manualCheck_) return;
-  if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; return; } // уже идёт автопроверка
+  if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; forceUpdate_ = false; return; } // уже идёт автопроверка
   if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return;
   manualCheck_ = true;
+  forceUpdate_ = false;
   if (mode_ == State::Connected) {
     lastCheck_ = millis();
     otaPhase_ = OtaPhase::Searching;
@@ -729,6 +739,31 @@ void Net::startCheck() {
     return;
   }
   // Радио выключено — поднимаем его только на время проверки.
+  tempSession_ = true;
+  wifiOn();
+  beginConnect();
+}
+
+void Net::startForceUpdate() {
+  if (updateUrl_.length() == 0) { result_ = OtaResult::Error; return; }
+  if (manualCheck_) return;
+  if (otaPhase_ == OtaPhase::Searching) { manualCheck_ = true; forceUpdate_ = true; return; } // перехватываем текущую проверку
+  if (otaPhase_ == OtaPhase::Downloading || otaPhase_ == OtaPhase::Finalizing) return;
+  manualCheck_ = true;
+  forceUpdate_ = true;
+  if (mode_ == State::Connected) {
+    lastCheck_ = millis();
+    otaPhase_ = OtaPhase::Searching;
+    return;
+  }
+  if (mode_ == State::Connecting) return; // скачаем сразу после подключения
+  if (mode_ == State::Ap || ssid_.length() == 0) {
+    manualCheck_ = false;
+    forceUpdate_ = false;
+    result_ = OtaResult::NoInternet;
+    return;
+  }
+  // Радио выключено — поднимаем его только на время обновления.
   tempSession_ = true;
   wifiOn();
   beginConnect();

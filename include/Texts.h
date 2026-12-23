@@ -160,6 +160,7 @@ enum class Txt : uint16_t {
 
   UPDATES_TITLE,
   UPD_CHECK,
+  UPD_FORCE,
   UPD_AUTO,
   UPD_INTERVAL,
   UPD_MIN,
@@ -184,8 +185,8 @@ inline const char* txt(Language lang, Txt id) {
   const bool ru = (lang == Language::RU);
   switch (id) {
     case Txt::APP_NAME: return ru ? "Счетовод" : "Knitting Counter";
-    case Txt::APP_VERSION: return "v0.9.4";
-    case Txt::SPLASH_TITLE: return ru ? "КОМП v0.9.4" : "COUNTER v0.9.4";
+    case Txt::APP_VERSION: return "v0.9.5";
+    case Txt::SPLASH_TITLE: return ru ? "КОМП v0.9.5" : "COUNTER v0.9.5";
     case Txt::SPLASH_SUBTITLE: return ru ? "ВЯЗАЛЬНЫЙ" : "KNITTING";
     case Txt::MENU_TITLE: return ru ? "МЕНЮ" : "MENU";
 
@@ -255,7 +256,7 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::ABOUT_TITLE: return ru ? "О ПРОГРАММЕ" : "ABOUT";
     case Txt::ABOUT_LINE1: return ru ? "Название: Счетовод" : "Name: Knitting Counter";
-    case Txt::ABOUT_LINE2: return ru ? "Версия: 0.9.4" : "Version: 0.9.4";
+    case Txt::ABOUT_LINE2: return ru ? "Версия: 0.9.5" : "Version: 0.9.5";
     case Txt::ABOUT_LINE3: return ru ? "Автор: Савинецкий С.В." : "Author: S.V. Savinetskiy";
     case Txt::ABOUT_TIME_FMT: return ru ? "Время: %s" : "Time: %s";
 
@@ -339,6 +340,7 @@ inline const char* txt(Language lang, Txt id) {
 
     case Txt::UPDATES_TITLE: return ru ? "ОБНОВЛЕНИЯ" : "UPDATES";
     case Txt::UPD_CHECK: return ru ? "Проверить обновление" : "Check for update";
+    case Txt::UPD_FORCE: return ru ? "Принудительно" : "Force update";
     case Txt::UPD_AUTO: return ru ? "Автообновления" : "Auto-update";
     case Txt::UPD_INTERVAL: return ru ? "Периодичность" : "Interval";
     case Txt::UPD_MIN: return ru ? "мин" : "min";

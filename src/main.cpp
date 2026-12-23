@@ -99,7 +99,7 @@ static void returnFromSetting() {
   // Автообновления / Периодичность: возврат в подменю «Обновления».
   if (menu.settingOrigin == Setting::Updates) {
     menu.screen = Screen::UpdateMenu;
-    menu.updateIndex = (ctx == SettingContext::UpdateInterval) ? 2 : 1;
+    menu.updateIndex = (ctx == SettingContext::UpdateInterval) ? 3 : 2;
     menu.touch();
     return;
   }
@@ -769,7 +769,7 @@ void loop() {
   if (net.otaUiActive()) {
     menu.touch();
     lastActivity = millis();
-    const char* status = (net.otaPhase() == OtaPhase::Downloading)
+    const char* status = (net.otaPhase() == OtaPhase::Downloading || net.forceUpdatePending())
       ? txt(app.settings.language, Txt::OTA_UPDATING)
       : txt(app.settings.language, Txt::OTA_CHECKING);
     display.otaScreen(status, net.otaPercent());
@@ -1391,10 +1391,10 @@ void loop() {
 
   if (menu.screen == Screen::UpdateMenu) {
     if (up) {
-      menu.updateIndex = moveIn(menu.updateIndex, -1, 3, app.settings.cyclic);
+      menu.updateIndex = moveIn(menu.updateIndex, -1, 4, app.settings.cyclic);
       menu.touch();
     } else if (down) {
-      menu.updateIndex = moveIn(menu.updateIndex, +1, 3, app.settings.cyclic);
+      menu.updateIndex = moveIn(menu.updateIndex, +1, 4, app.settings.cyclic);
       menu.touch();
     } else if (ev == ButtonEvent::Back || ev == ButtonEvent::BackLong) {
       menu.screen = Screen::SystemMenu; menu.systemIndex = 5; menu.touch();
@@ -1404,6 +1404,11 @@ void loop() {
         const Net::OtaResult res = net.takeResult();
         if (res != Net::OtaResult::None) showOtaResult(res);
       } else if (menu.updateIndex == 1) {
+        // Принудительное обновление: без проверки version.txt, сразу качаем прошивку.
+        net.startForceUpdate();
+        const Net::OtaResult res = net.takeResult();
+        if (res != Net::OtaResult::None) showOtaResult(res);
+      } else if (menu.updateIndex == 2) {
         menu.settingOrigin = Setting::Updates;
         menu.settingContext = SettingContext::AutoUpdate;
         menu.settingTemp = app.settings.autoUpdate ? 1 : 0;

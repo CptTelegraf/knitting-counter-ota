@@ -29,6 +29,8 @@ public:
 
   OtaPhase otaPhase() const { return otaPhase_; }
   void startCheck();                     // ручная проверка (при необходимости временно поднимает Wi-Fi)
+  void startForceUpdate();               // принудительное обновление без сравнения версий
+  bool forceUpdatePending() const { return forceUpdate_; }
   OtaResult takeResult();                // забрать результат ручной проверки для показа
   bool otaUiActive() const;              // показывать экран OTA и игнорировать кнопки
   int otaPercent() const;                // -1, если прогресс неизвестен
@@ -43,6 +45,7 @@ private:
   bool autoUpdOn_ = false;
   bool tempSession_ = false;             // радио поднято только для проверки обновления
   bool manualCheck_ = false;             // проверка запущена пользователем (экран OTA + результат)
+  bool forceUpdate_ = false;             // пропустить сравнение версий и сразу скачать прошивку
   OtaResult result_ = OtaResult::None;
   bool otaBusy_ = false;
   State mode_ = State::Off;
